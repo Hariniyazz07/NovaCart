@@ -1,0 +1,39 @@
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Build files
+dist/
+build/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Playwright
+playwright-report/
+test-results/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated evidence
+storage/evidence/*
+!storage/evidence/.gitkeep
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
