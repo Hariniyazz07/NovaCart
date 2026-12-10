@@ -1,0 +1,141 @@
+
+.checkout-page {
+  min-height: 85vh;
+  padding: 55px 7%;
+  color: #f5f5f7;
+  background: #09090d;
+}
+
+.checkout-heading {
+  margin-bottom: 35px;
+}
+
+.checkout-heading h1 {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+
+.checkout-heading p {
+  color: #9999a8;
+  font-size: 14px;
+}
+
+.checkout-layout {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 30px;
+  max-width: 1100px;
+}
+
+.checkout-panel {
+  padding: 28px;
+  background: #15151d;
+  border: 1px solid #292936;
+  border-radius: 14px;
+}
+
+.checkout-panel h2 {
+  font-size: 19px;
+  margin-bottom: 25px;
+}
+
+.checkout-product {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 16px 0;
+  border-bottom: 1px solid #292936;
+  font-size: 14px;
+}
+
+.checkout-product span:last-child {
+  font-weight: 600;
+}
+
+.checkout-total-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+  color: #aaaab8;
+  font-size: 14px;
+}
+
+.checkout-grand-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 25px;
+  padding-top: 20px;
+  border-top: 1px solid #343440;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.checkout-grand-total strong {
+  color: #a78bfa;
+}
+
+.place-order-button {
+  width: 100%;
+  padding: 15px;
+  margin-top: 25px;
+  background: #8b5cf6;
+  color: white;
+  border: none;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.place-order-button:hover {
+  background: #7542e8;
+}
+
+.checkout-note {
+  margin-top: 18px;
+  color: #9999a8;
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 750px) {
+  .checkout-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .checkout-page {
+    padding: 35px 5%;
+  }
+
+  .checkout-heading h1 {
+    font-size: 28px;
+  }
+}
+.delivery-panel label {
+  display: block;
+  color: #dedee7;
+  font-size: 13px;
+  margin: 17px 0 8px;
+}
+
+.delivery-panel input,
+.delivery-panel textarea {
+  width: 100%;
+  padding: 13px;
+  color: white;
+  background: #0e0e14;
+  border: 1px solid #343440;
+  border-radius: 8px;
+  outline: none;
+}
+
+.delivery-panel input:focus,
+.delivery-panel textarea:focus {
+  border-color: #8b5cf6;
+}
+
+.delivery-panel textarea {
+  min-height: 90px;
+  resize: vertical;
+}

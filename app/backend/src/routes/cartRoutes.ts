@@ -1,0 +1,311 @@
+import { Router } from 'express';
+import { prisma } from '../prisma';
+import { protect, type AuthRequest } from '../middleware/authMiddleware';
+
+const router = Router();
+
+router.use(protect);
+
+// GET: Fetch the logged-in user's cart
+router.get('/', async (req: AuthRequest, res) => {
+  try {
+    const cart = await prisma.cart.upsert({
+      where: { userId: req.userId! },
+      update: {},
+      create: { userId: req.userId! },
+      include: {
+        items: {
+          include: {
+            product: true,
+          },
+        },
+      },
+    });
+
+    res.json({
+      status: 'success',
+      data: cart,
+    });
+  } catch (error) {
+    console.error('Fetch cart error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to fetch cart.',
+    });
+  }
+});
+
+// POST: Add a product to the cart
+router.post('/items', async (req: AuthRequest, res) => {
+  try {
+    const productId = Number(req.body.productId);
+    const quantity = req.body.quantity === undefined
+      ? 1
+      : Number(req.body.quantity);
+
+    if (
+      !Number.isInteger(productId) ||
+      productId <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Invalid product ID or quantity.',
+      });
+      return;
+    }
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+    });
+
+    if (!product) {
+      res.status(404).json({
+        status: 'error',
+        message: 'Product not found.',
+      });
+      return;
+    }
+
+    const cart = await prisma.cart.upsert({
+      where: { userId: req.userId! },
+      update: {},
+      create: { userId: req.userId! },
+    });
+
+    const existingItem = await prisma.cartItem.findUnique({
+      where: {
+        cartId_productId: {
+          cartId: cart.id,
+          productId,
+        },
+      },
+    });
+
+    const newQuantity = (existingItem?.quantity ?? 0) + quantity;
+
+    if (newQuantity > product.stock) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Requested quantity exceeds available stock.',
+      });
+      return;
+    }
+
+    await prisma.cartItem.upsert({
+      where: {
+        cartId_productId: {
+          cartId: cart.id,
+          productId,
+        },
+      },
+      update: {
+        quantity: newQuantity,
+      },
+      create: {
+        cartId: cart.id,
+        productId,
+        quantity,
+      },
+    });
+
+    const updatedCart = await prisma.cart.findUnique({
+      where: { id: cart.id },
+      include: {
+        items: {
+          include: {
+            product: true,
+          },
+        },
+      },
+    });
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Product added to cart.',
+      data: updatedCart,
+    });
+  } catch (error) {
+    console.error('Add cart item error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to add product to cart.',
+    });
+  }
+});
+
+// PATCH: Change the quantity of a cart item
+router.patch('/items/:productId', async (req: AuthRequest, res) => {
+  try {
+    const productId = Number(req.params.productId);
+    const quantity = Number(req.body.quantity);
+
+    if (
+      !Number.isInteger(productId) ||
+      productId <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Invalid product ID or quantity.',
+      });
+      return;
+    }
+
+    const cart = await prisma.cart.findUnique({
+      where: { userId: req.userId! },
+    });
+
+    if (!cart) {
+      res.status(404).json({
+        status: 'error',
+        message: 'Cart not found.',
+      });
+      return;
+    }
+
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+    });
+
+    if (!product || quantity > product.stock) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Requested quantity is unavailable.',
+      });
+      return;
+    }
+
+    const item = await prisma.cartItem.findUnique({
+      where: {
+        cartId_productId: {
+          cartId: cart.id,
+          productId,
+        },
+      },
+    });
+
+    if (!item) {
+      res.status(404).json({
+        status: 'error',
+        message: 'Cart item not found.',
+      });
+      return;
+    }
+
+    await prisma.cartItem.update({
+      where: { id: item.id },
+      data: { quantity },
+    });
+
+    const updatedCart = await prisma.cart.findUnique({
+      where: { id: cart.id },
+      include: {
+        items: {
+          include: {
+            product: true,
+          },
+        },
+      },
+    });
+
+    res.json({
+      status: 'success',
+      message: 'Cart quantity updated.',
+      data: updatedCart,
+    });
+  } catch (error) {
+    console.error('Update cart error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to update cart.',
+    });
+  }
+});
+
+// DELETE: Remove one product from the cart
+router.delete('/items/:productId', async (req: AuthRequest, res) => {
+  try {
+    const productId = Number(req.params.productId);
+
+    if (!Number.isInteger(productId) || productId <= 0) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Invalid product ID.',
+      });
+      return;
+    }
+
+    const cart = await prisma.cart.findUnique({
+      where: { userId: req.userId! },
+    });
+
+    if (!cart) {
+      res.status(404).json({
+        status: 'error',
+        message: 'Cart not found.',
+      });
+      return;
+    }
+
+    await prisma.cartItem.deleteMany({
+      where: {
+        cartId: cart.id,
+        productId,
+      },
+    });
+
+    const updatedCart = await prisma.cart.findUnique({
+      where: { id: cart.id },
+      include: {
+        items: {
+          include: {
+            product: true,
+          },
+        },
+      },
+    });
+
+    res.json({
+      status: 'success',
+      message: 'Product removed from cart.',
+      data: updatedCart,
+    });
+  } catch (error) {
+    console.error('Remove cart item error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to remove cart item.',
+    });
+  }
+});
+
+// DELETE: Empty the entire cart
+router.delete('/', async (req: AuthRequest, res) => {
+  try {
+    const cart = await prisma.cart.findUnique({
+      where: { userId: req.userId! },
+    });
+
+    if (cart) {
+      await prisma.cartItem.deleteMany({
+        where: { cartId: cart.id },
+      });
+    }
+
+    res.json({
+      status: 'success',
+      message: 'Cart cleared.',
+    });
+  } catch (error) {
+    console.error('Clear cart error:', error);
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to clear cart.',
+    });
+  }
+});
+
+export default router;

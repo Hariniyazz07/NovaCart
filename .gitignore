@@ -37,3 +37,6 @@ storage/evidence/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local security review reports
+phase7-code-review.txt
