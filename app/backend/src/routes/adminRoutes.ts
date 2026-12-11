@@ -1098,7 +1098,7 @@ router.patch('/orders/:id/status', async (req: AuthRequest, res) => {
         });
       },
       {
-        isolationLevel: 'Serializable',
+        isolationLevel: 'ReadCommitted',
       }
     );
 

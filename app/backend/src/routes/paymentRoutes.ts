@@ -171,7 +171,7 @@ async function recordCapturedPayment(
       where: { id: payment.orderId },
       include: { ...orderInclude, payment: true },
     });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
 async function markPaymentState(
@@ -238,7 +238,7 @@ async function expirePaymentIfUnpaid(paymentId: number) {
         data: { status: 'CANCELLED' },
       });
       await restoreOrderInventory(tx, payment.orderId);
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
     return;
   }
 
@@ -280,7 +280,7 @@ async function expirePaymentIfUnpaid(paymentId: number) {
       data: { status: 'CANCELLED' },
     });
     await restoreOrderInventory(tx, payment.orderId);
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
 async function expireUserPayments(userId: number) {
@@ -335,7 +335,7 @@ async function releaseUncreatedPaymentOrder(orderId: number) {
       data: { status: 'CANCELLED' },
     });
     await restoreOrderInventory(tx, orderId);
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }
 
 router.post('/webhook', async (req: Request, res: Response) => {
@@ -641,7 +641,7 @@ router.post('/order', async (req: AuthRequest, res) => {
         data: { orderId: order.id, amount: total, expiresAt },
       });
       return { order, payment, amount };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 
     let remoteOrder;
     try {
