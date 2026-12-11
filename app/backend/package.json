@@ -1,3 +1,4 @@
+
 {
   "name": "backend",
   "version": "1.0.0",
@@ -5,6 +6,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
     "create-admin": "tsx src/scripts/createAdmin.ts",
     "test:guard": "node scripts/testDatabaseSafety.cjs",
     "prisma:test:deploy": "prisma migrate deploy --config prisma.test.config.ts"

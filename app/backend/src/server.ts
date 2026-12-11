@@ -28,8 +28,15 @@ runPaymentCleanup();
 const paymentCleanupTimer = setInterval(runPaymentCleanup, 60_000);
 paymentCleanupTimer.unref();
 
+const allowedOrigins = (
+  process.env.FRONTEND_URL || 'http://localhost:5173'
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: 'http://localhost:5173',
+  origin: allowedOrigins,
 }));
 
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
@@ -66,6 +73,6 @@ app.get('/api/db-test', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`NovaCart backend running at http://localhost:${PORT}`);
+app.listen(Number(PORT), '0.0.0.0', () => {
+  console.log(`NovaCart backend running on port ${PORT}`);
 });
