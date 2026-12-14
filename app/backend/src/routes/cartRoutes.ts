@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
@@ -36,6 +37,8 @@ router.get('/', async (req: AuthRequest, res) => {
 });
 
 // POST: Add a product to the cart
+
+// POST: Add a product to the cart
 router.post('/items', async (req: AuthRequest, res) => {
   try {
     const productId = Number(req.body.productId);
@@ -68,6 +71,14 @@ router.post('/items', async (req: AuthRequest, res) => {
       return;
     }
 
+    if (quantity > product.stock) {
+      res.status(400).json({
+        status: 'error',
+        message: 'Requested quantity exceeds available stock.',
+      });
+      return;
+    }
+
     const cart = await prisma.cart.upsert({
       where: { userId: req.userId! },
       update: {},
@@ -83,32 +94,74 @@ router.post('/items', async (req: AuthRequest, res) => {
       },
     });
 
-    const newQuantity = (existingItem?.quantity ?? 0) + quantity;
-
-    if (newQuantity > product.stock) {
-      res.status(400).json({
-        status: 'error',
-        message: 'Requested quantity exceeds available stock.',
-      });
-      return;
-    }
-
-    await prisma.cartItem.upsert({
-      where: {
-        cartId_productId: {
+    if (existingItem) {
+      const updated = await prisma.cartItem.updateMany({
+        where: {
           cartId: cart.id,
           productId,
+          quantity: {
+            lte: product.stock - quantity,
+          },
         },
-      },
-      update: {
-        quantity: newQuantity,
-      },
-      create: {
-        cartId: cart.id,
-        productId,
-        quantity,
-      },
-    });
+        data: {
+          quantity: {
+            increment: quantity,
+          },
+        },
+      });
+
+      if (updated.count === 0) {
+        res.status(400).json({
+          status: 'error',
+          message: 'Requested quantity exceeds available stock.',
+        });
+        return;
+      }
+    } else {
+      try {
+        await prisma.cartItem.create({
+          data: {
+            cartId: cart.id,
+            productId,
+            quantity,
+          },
+        });
+      } catch (error) {
+        if (
+          !(
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+          )
+        ) {
+          throw error;
+        }
+
+        // Another request created this item first.
+        // Safely increment the existing item instead.
+        const updated = await prisma.cartItem.updateMany({
+          where: {
+            cartId: cart.id,
+            productId,
+            quantity: {
+              lte: product.stock - quantity,
+            },
+          },
+          data: {
+            quantity: {
+              increment: quantity,
+            },
+          },
+        });
+
+        if (updated.count === 0) {
+          res.status(400).json({
+            status: 'error',
+            message: 'Requested quantity exceeds available stock.',
+          });
+          return;
+        }
+      }
+    }
 
     const updatedCart = await prisma.cart.findUnique({
       where: { id: cart.id },
@@ -128,6 +181,7 @@ router.post('/items', async (req: AuthRequest, res) => {
     });
   } catch (error) {
     console.error('Add cart item error:', error);
+
     res.status(500).json({
       status: 'error',
       message: 'Unable to add product to cart.',
