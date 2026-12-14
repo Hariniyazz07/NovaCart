@@ -26,9 +26,21 @@ const orderInclude = {
 function getRazorpay(): Razorpay {
   const keyId = process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
   if (!keyId || !keySecret) {
     throw new Error('RAZORPAY_CONFIGURATION_MISSING');
   }
+
+  console.log('Razorpay credential diagnostics:', {
+    keyIdPresent: Boolean(keyId),
+    keySecretPresent: Boolean(keySecret),
+    keyIdPrefixValid: keyId.startsWith('rzp_test_'),
+    keyIdHasWhitespace: keyId !== keyId.trim(),
+    keySecretHasWhitespace: keySecret !== keySecret.trim(),
+    keyIdLength: keyId.length,
+    keySecretLength: keySecret.length,
+  });
+
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
