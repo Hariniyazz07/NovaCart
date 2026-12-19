@@ -1,7 +1,7 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { Prisma, type PaymentStatus } from '@prisma/client';
 import Razorpay from 'razorpay';
-import { validatePaymentVerification } from 'razorpay/dist/utils/razorpay-utils';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
 import { getPaymentCreationDiagnostics } from '../paymentErrorDiagnostics';
@@ -13,6 +13,22 @@ let expiryCheckRunning = false;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unknown error';
+}
+
+function isValidCheckoutSignature(
+  razorpayOrderId: string,
+  razorpayPaymentId: string,
+  signature: string,
+  keySecret: string
+): boolean {
+  const expectedSignature = createHmac('sha256', keySecret)
+    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+    .digest('hex');
+  const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
+  const signatureBuffer = Buffer.from(signature, 'utf8');
+
+  if (expectedBuffer.length !== signatureBuffer.length) return false;
+  return timingSafeEqual(expectedBuffer, signatureBuffer);
 }
 
 const orderInclude = {
@@ -751,8 +767,9 @@ router.post('/verify', async (req: AuthRequest, res) => {
     }
 
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    const validSignature = keySecret && validatePaymentVerification(
-      { order_id: razorpayOrderId, payment_id: razorpayPaymentId },
+    const validSignature = keySecret && isValidCheckoutSignature(
+      razorpayOrderId,
+      razorpayPaymentId,
       signature,
       keySecret
     );

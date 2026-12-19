@@ -58,27 +58,24 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', adminRoutes);
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'success',
-    message: 'NovaCart backend is running!',
-  });
-});
 
-app.get('/api/db-test', async (req, res) => {
+app.get('/api/health', async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
 
     res.json({
       status: 'success',
-      message: 'NovaCart MySQL database connected successfully!',
+      message: 'NovaCart backend is running and the database is connected.',
     });
   } catch (error) {
-    console.error('Database connectivity check failed:', JSON.stringify(getSafeErrorDiagnostics(error)));
+    console.error(
+      'Health check database query failed:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
 
-    res.status(500).json({
+    res.status(503).json({
       status: 'error',
-      message: 'Database connection failed',
+      message: 'NovaCart backend is running but the database is unreachable.',
     });
   }
 });
