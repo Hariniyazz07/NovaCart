@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import './Auth.css';
 
 function Login() {
-  const { login } = useAuth();
+  const { login, sessionExpired, clearSessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTarget =
@@ -23,6 +23,7 @@ function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    clearSessionExpired();
     setLoading(true);
 
     try {
@@ -50,6 +51,12 @@ function Login() {
         <p className="auth-subtitle">
           Sign in to continue shopping.
         </p>
+
+        {sessionExpired && !error && (
+          <p className="auth-error" role="status">
+            Your session expired. Please sign in again to continue.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit}>
           <label htmlFor="login-email">Email address</label>

@@ -275,6 +275,18 @@ function Admin() {
     );
   }, [dashboard, searchQuery]);
 
+  useEffect(() => {
+    if (!selectedOrder && !notificationsOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelectedOrder(null);
+        setNotificationsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedOrder, notificationsOpen]);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -384,8 +396,11 @@ function Admin() {
 
           <div className="admin-profile-actions">
             <button
+              type="button"
               className="admin-notification-button"
               aria-label="Low stock notifications"
+              aria-expanded={notificationsOpen}
+              aria-controls="admin-notifications-panel"
               onClick={() => setNotificationsOpen((open) => !open)}
             >
               <Bell size={19} />
@@ -405,7 +420,7 @@ function Admin() {
           </div>
 
           {notificationsOpen && (
-            <div className="admin-notifications-panel">
+            <div id="admin-notifications-panel" className="admin-notifications-panel">
               <strong>Low stock alerts</strong>
               {dashboard?.lowStockProducts.length ? (
                 dashboard.lowStockProducts.slice(0, 5).map((product) => (
@@ -675,7 +690,13 @@ function Admin() {
       </main>
 
       {selectedOrder && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedOrder(null);
+          }}
+        >
           <section
             className="admin-order-modal"
             role="dialog"

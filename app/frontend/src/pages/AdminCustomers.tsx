@@ -166,6 +166,15 @@ function AdminCustomers() {
     }
   };
 
+  useEffect(() => {
+    if (!selectedCustomer) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedCustomer(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedCustomer]);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -508,7 +517,13 @@ function AdminCustomers() {
       )}
 
       {selectedCustomer && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedCustomer(null);
+          }}
+        >
           <section
             className="admin-customer-modal"
             role="dialog"

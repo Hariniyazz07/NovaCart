@@ -6,6 +6,7 @@ import {
   requireAdmin,
   type AuthRequest,
 } from '../middleware/authMiddleware';
+import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
 
 const router = Router();
 
@@ -36,7 +37,7 @@ router.get('/me', async (req: AuthRequest, res) => {
       data: user,
     });
   } catch (error) {
-    console.error('Fetch admin profile error:', error);
+    console.error('Fetch admin profile error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch administrator profile.',
@@ -316,7 +317,7 @@ router.get('/dashboard', async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch admin dashboard error:', error);
+    console.error('Fetch admin dashboard error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch dashboard analytics.',
@@ -497,7 +498,7 @@ router.get('/products', async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch admin products error:', error);
+    console.error('Fetch admin products error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch products.',
@@ -557,7 +558,7 @@ router.post('/products', async (req: AuthRequest, res) => {
       }
     }
 
-    console.error('Create product error:', error);
+    console.error('Create product error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to create product.',
@@ -661,7 +662,7 @@ router.patch('/products/:id', async (req: AuthRequest, res) => {
       }
     }
 
-    console.error('Update product error:', error);
+    console.error('Update product error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to update product.',
@@ -723,7 +724,7 @@ router.delete('/products/:id', async (req: AuthRequest, res) => {
       message: 'Product deleted successfully.',
     });
   } catch (error) {
-    console.error('Delete product error:', error);
+    console.error('Delete product error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to delete product.',
@@ -892,7 +893,7 @@ router.get('/orders', async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch admin orders error:', error);
+    console.error('Fetch admin orders error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch orders.',
@@ -954,7 +955,7 @@ router.get('/orders/:id', async (req: AuthRequest, res) => {
       data: order,
     });
   } catch (error) {
-    console.error('Fetch admin order detail error:', error);
+    console.error('Fetch admin order detail error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch order details.',
@@ -1177,7 +1178,7 @@ router.patch('/orders/:id/status', async (req: AuthRequest, res) => {
       return;
     }
 
-    console.error('Update admin order status error:', error);
+    console.error('Update admin order status error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to update order status.',
@@ -1452,7 +1453,7 @@ router.get('/customers', async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch admin customers error:', error);
+    console.error('Fetch admin customers error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch customer directory.',
@@ -1567,7 +1568,7 @@ router.get('/customers/:id', async (req: AuthRequest, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch admin customer detail error:', error);
+    console.error('Fetch admin customer detail error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch customer details.',

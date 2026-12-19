@@ -163,9 +163,30 @@ function AdminProducts() {
     setFormOpen(true);
   };
 
+  useEffect(() => {
+    if (!formOpen && !deleteProduct) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (!saving) setFormOpen(false);
+        if (!deleting) setDeleteProduct(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [formOpen, deleteProduct, saving, deleting]);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token) return;
+
+    if (
+      form.originalPrice !== null &&
+      form.originalPrice !== undefined &&
+      form.originalPrice <= form.price
+    ) {
+      setFormError('Original price must be greater than the selling price (or leave blank).');
+      return;
+    }
 
     setFormError('');
     setSaving(true);
@@ -610,7 +631,13 @@ function AdminProducts() {
       </main>
 
       {formOpen && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !saving) setFormOpen(false);
+          }}
+        >
           <section
             className="admin-product-modal"
             role="dialog"
@@ -804,7 +831,13 @@ function AdminProducts() {
       )}
 
       {deleteProduct && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !deleting) setDeleteProduct(null);
+          }}
+        >
           <section
             className="admin-confirm-modal"
             role="dialog"

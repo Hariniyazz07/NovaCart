@@ -248,9 +248,25 @@ function App() {
     navigate('/');
   };
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuRouteKey(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="app">
       <ScrollManager />
+      {!isAdminRoute && (
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
+      )}
 
       {!isAdminRoute && (
         <>
@@ -505,7 +521,7 @@ function App() {
         <Route
           path="/"
           element={
-            <main id="home">
+            <main id="main-content">
               <section className="hero">
                 <div className="hero-content">
                   <div className="hero-tag">

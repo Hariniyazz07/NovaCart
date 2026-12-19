@@ -254,6 +254,7 @@ function Checkout() {
                 <input
                   id="checkout-name"
                   type="text"
+                  maxLength={100}
                   placeholder="Enter your full name"
                   value={deliveryDetails.name}
                   onChange={(e) => setDeliveryDetails({ ...deliveryDetails, name: e.target.value })}
@@ -265,6 +266,7 @@ function Checkout() {
                 <input
                   id="checkout-email"
                   type="email"
+                  maxLength={191}
                   placeholder="Enter your email"
                   value={deliveryDetails.email}
                   onChange={(e) => setDeliveryDetails({ ...deliveryDetails, email: e.target.value })}
@@ -294,6 +296,7 @@ function Checkout() {
             <label htmlFor="checkout-address">House / Apartment Address</label>
             <textarea
               id="checkout-address"
+              maxLength={500}
               placeholder="Enter sample street address"
               value={deliveryDetails.address}
               onChange={(e) => setDeliveryDetails({ ...deliveryDetails, address: e.target.value })}
@@ -306,6 +309,7 @@ function Checkout() {
                 <input
                   id="checkout-city"
                   type="text"
+                  maxLength={100}
                   placeholder="City"
                   value={deliveryDetails.city}
                   onChange={(e) => setDeliveryDetails({ ...deliveryDetails, city: e.target.value })}
@@ -317,6 +321,7 @@ function Checkout() {
                 <input
                   id="checkout-state"
                   type="text"
+                  maxLength={100}
                   placeholder="State"
                   value={deliveryDetails.state}
                   onChange={(e) => setDeliveryDetails({ ...deliveryDetails, state: e.target.value })}

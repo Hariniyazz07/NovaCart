@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
+import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/', async (req: AuthRequest, res) => {
       data: cart,
     });
   } catch (error) {
-    console.error('Fetch cart error:', error);
+    console.error('Fetch cart error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to fetch cart.',
@@ -188,7 +189,7 @@ router.post('/items', async (req: AuthRequest, res) => {
       data: updatedCart,
     });
   } catch (error) {
-    console.error('Add cart item error:', error);
+    console.error('Add cart item error:', JSON.stringify(getSafeErrorDiagnostics(error)));
 
     res.status(500).json({
       status: 'error',
@@ -279,7 +280,7 @@ router.patch('/items/:productId', async (req: AuthRequest, res) => {
       data: updatedCart,
     });
   } catch (error) {
-    console.error('Update cart error:', error);
+    console.error('Update cart error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to update cart.',
@@ -336,7 +337,7 @@ router.delete('/items/:productId', async (req: AuthRequest, res) => {
       data: updatedCart,
     });
   } catch (error) {
-    console.error('Remove cart item error:', error);
+    console.error('Remove cart item error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to remove cart item.',
@@ -362,7 +363,7 @@ router.delete('/', async (req: AuthRequest, res) => {
       message: 'Cart cleared.',
     });
   } catch (error) {
-    console.error('Clear cart error:', error);
+    console.error('Clear cart error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',
       message: 'Unable to clear cart.',

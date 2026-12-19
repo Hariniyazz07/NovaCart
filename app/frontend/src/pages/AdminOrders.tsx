@@ -233,6 +233,18 @@ function AdminOrders() {
     }
   };
 
+  useEffect(() => {
+    if (!detailOrder && !statusOrder) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setDetailOrder(null);
+        if (!statusLoading) setStatusOrder(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [detailOrder, statusOrder, statusLoading]);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -555,7 +567,13 @@ function AdminOrders() {
       )}
 
       {detailOrder && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setDetailOrder(null);
+          }}
+        >
           <section
             className="admin-order-modal"
             role="dialog"
@@ -683,7 +701,13 @@ function AdminOrders() {
       )}
 
       {statusOrder && (
-        <div className="admin-modal-backdrop" role="presentation">
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !statusLoading) setStatusOrder(null);
+          }}
+        >
           <section
             className="admin-confirm-modal"
             role="dialog"

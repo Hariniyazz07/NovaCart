@@ -68,6 +68,15 @@ function readDeliveryDetails(body: unknown) {
   };
 
   if (Object.values(details).some((value) => !value)) return null;
+  if (
+    details.name.length > 100 ||
+    details.email.length > 191 ||
+    details.address.length > 500 ||
+    details.city.length > 100 ||
+    details.state.length > 100
+  ) {
+    return null;
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email)) return null;
   if (!/^(?:\+91)?[6-9]\d{9}$/.test(details.phone.replace(/[\s-]/g, ''))) {
     return null;
@@ -563,7 +572,7 @@ router.post('/order', async (req: AuthRequest, res) => {
       res.json({
         status: 'success',
         data: {
-          keyId: process.env.RAZORPAY_KEY_ID,
+          keyId: process.env.RAZORPAY_KEY_ID?.trim(),
           razorpayOrderId: activePayment.razorpayOrderId,
           orderNumber: activePayment.order.orderNumber,
           amount: Math.round(Number(activePayment.amount) * 100),
@@ -696,7 +705,7 @@ router.post('/order', async (req: AuthRequest, res) => {
     res.status(201).json({
       status: 'success',
       data: {
-        keyId: process.env.RAZORPAY_KEY_ID,
+        keyId: process.env.RAZORPAY_KEY_ID?.trim(),
         razorpayOrderId: payment.razorpayOrderId,
         orderNumber: created.order.orderNumber,
         amount: created.amount,

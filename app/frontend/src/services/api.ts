@@ -65,7 +65,19 @@ function mapProduct(product: DatabaseProduct): Product {
   };
 }
 
-async function readError(response: Response): Promise<string> {
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+async function readError(
+  response: Response,
+  notifyOnUnauthorized = false
+): Promise<string> {
+  if (notifyOnUnauthorized && response.status === 401 && unauthorizedHandler) {
+    unauthorizedHandler();
+  }
   try {
     const result = await response.json();
     return result.message || 'Something went wrong.';
@@ -143,7 +155,7 @@ export async function getAdminDashboard(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = await response.json();
@@ -214,7 +226,7 @@ export async function getAdminProducts(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = await response.json();
@@ -240,7 +252,7 @@ async function adminProductRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   return response.json();
@@ -346,7 +358,7 @@ async function adminOrderRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   return response.json();
@@ -382,7 +394,7 @@ export async function getAdminOrders(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = await response.json();
@@ -480,7 +492,7 @@ async function adminCustomerRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   return response.json();
@@ -516,7 +528,7 @@ export async function getAdminCustomers(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = await response.json();
@@ -566,7 +578,7 @@ export async function getCurrentUser(token: string): Promise<AuthUser> {
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = (await response.json()) as { data: AuthUser };
@@ -623,7 +635,7 @@ async function cartRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   const result = await response.json();
@@ -796,7 +808,7 @@ async function orderRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response));
+    throw new Error(await readError(response, true));
   }
 
   return response.json();
@@ -834,7 +846,7 @@ async function paymentRequest<T = unknown>(
       ...options.headers,
     },
   });
-  if (!response.ok) throw new Error(await readError(response));
+  if (!response.ok) throw new Error(await readError(response, true));
   return response.json() as Promise<PaymentApiResponse<T>>;
 }
 

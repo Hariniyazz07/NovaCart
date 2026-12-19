@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
+import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
 
 const router = Router();
 
@@ -40,7 +41,10 @@ router.get('/', async (req: AuthRequest, res) => {
       data: orders,
     });
   } catch (error) {
-    console.error('Fetch orders error:', error);
+    console.error(
+      'Fetch orders error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
 
     res.status(500).json({
       status: 'error',
