@@ -20,14 +20,19 @@ function readString(value: unknown): string | null {
 
 function redactSensitiveText(value: string): string {
   let safeValue = value;
-  const secrets = [
-    process.env.DATABASE_URL,
-    process.env.RAZORPAY_KEY_ID,
-    process.env.RAZORPAY_KEY_SECRET,
-    process.env.RAZORPAY_WEBHOOK_SECRET,
-  ]
-    .filter((secret): secret is string => Boolean(secret))
-    .sort((left, right) => right.length - left.length);
+  const secrets = Array.from(
+    new Set(
+      [
+        process.env.DATABASE_URL,
+        process.env.JWT_SECRET,
+        process.env.RAZORPAY_KEY_ID,
+        process.env.RAZORPAY_KEY_SECRET,
+        process.env.RAZORPAY_WEBHOOK_SECRET,
+      ]
+        .flatMap((secret) => (secret ? [secret, secret.trim()] : []))
+        .filter((secret): secret is string => Boolean(secret))
+    )
+  ).sort((left, right) => right.length - left.length);
 
   for (const secret of secrets) {
     safeValue = safeValue.split(secret).join('[REDACTED]');
@@ -39,7 +44,7 @@ function redactSensitiveText(value: string): string {
       '[DATABASE_URL_REDACTED]'
     )
     .replace(
-      /\b(password|passwd|pwd|database_url|razorpay_key_id|razorpay_key_secret|razorpay_webhook_secret)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      /\b(password|passwd|pwd|database_url|jwt_secret|razorpay_key_id|razorpay_key_secret|razorpay_webhook_secret)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi,
       '$1=[REDACTED]'
     )
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, '$1 [REDACTED]')

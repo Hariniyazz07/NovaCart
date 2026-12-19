@@ -11,10 +11,6 @@ const router = Router();
 const PAYMENT_EXPIRY_MINUTES = 30;
 let expiryCheckRunning = false;
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unknown error';
-}
-
 function isValidCheckoutSignature(
   razorpayOrderId: string,
   razorpayPaymentId: string,
@@ -40,18 +36,18 @@ const orderInclude = {
 };
 
 function getRazorpay(): Razorpay {
-  const keyId = process.env.RAZORPAY_KEY_ID;
-  const keySecret = process.env.RAZORPAY_KEY_SECRET;
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
   if (!keyId || !keySecret) {
     throw new Error('RAZORPAY_CONFIGURATION_MISSING');
   }
 
-  if (!keyId.trim().startsWith('rzp_test_')) {
+  if (!keyId.startsWith('rzp_test_')) {
     console.warn('Razorpay key does not start with rzp_test_. NovaCart is intended for Test Mode only.');
   }
 
-  return new Razorpay({ key_id: keyId.trim(), key_secret: keySecret.trim() });
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
 function readDeliveryDetails(body: unknown) {
@@ -372,7 +368,7 @@ async function releaseUncreatedPaymentOrder(orderId: number) {
 router.post('/webhook', async (req: Request, res: Response) => {
   const signature = req.header('x-razorpay-signature');
   const eventId = req.header('x-razorpay-event-id');
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
   if (
     !Buffer.isBuffer(req.body) ||
     !signature ||
@@ -419,7 +415,10 @@ router.post('/webhook', async (req: Request, res: Response) => {
       return;
     }
   } catch (error) {
-    console.error('Check Razorpay webhook event error:', errorMessage(error));
+    console.error(
+      'Check Razorpay webhook event error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(500).json({ status: 'error', message: 'Unable to process webhook.' });
     return;
   }
@@ -438,15 +437,24 @@ router.post('/webhook', async (req: Request, res: Response) => {
       const localPayment = await prisma.payment.findUnique({
         where: { razorpayOrderId },
       });
-      if (localPayment && (
+      if (!localPayment) {
+        console.warn(
+          'Razorpay payment.captured arrived before local payment record was found:',
+          JSON.stringify({ eventType, hasLocalPayment: false })
+        );
+        res.status(503).json({
+          status: 'error',
+          message: 'Payment record is not yet available for reconciliation. Please retry.',
+        });
+        return;
+      }
+      if (
         paymentEntity.amount !== Math.round(Number(localPayment.amount) * 100) ||
         paymentEntity.currency !== localPayment.currency
-      )) {
+      ) {
         throw new Error('WEBHOOK_PAYMENT_AMOUNT_MISMATCH');
       }
-      if (localPayment) {
-        await recordCapturedPayment(razorpayOrderId, paymentEntity.id);
-      }
+      await recordCapturedPayment(razorpayOrderId, paymentEntity.id);
     } else if (razorpayOrderId && paymentEntity && eventType === 'payment.failed') {
       await markPaymentState(
         razorpayOrderId,
@@ -463,7 +471,10 @@ router.post('/webhook', async (req: Request, res: Response) => {
       await markPaymentState(razorpayOrderId, 'AUTHORIZED');
     }
   } catch (error) {
-    console.error('Process Razorpay webhook error:', errorMessage(error));
+    console.error(
+      'Process Razorpay webhook error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(500).json({ status: 'error', message: 'Unable to process webhook.' });
     return;
   }
@@ -488,10 +499,16 @@ router.post('/webhook', async (req: Request, res: Response) => {
           return;
         }
       } catch (lookupError) {
-        console.error('Confirm Razorpay webhook event error:', errorMessage(lookupError));
+        console.error(
+          'Confirm Razorpay webhook event error:',
+          JSON.stringify(getSafeErrorDiagnostics(lookupError))
+        );
       }
     }
-    console.error('Record Razorpay webhook event error:', errorMessage(error));
+    console.error(
+      'Record Razorpay webhook event error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(500).json({ status: 'error', message: 'Unable to record webhook event.' });
   }
 });
@@ -747,7 +764,10 @@ router.post('/order', async (req: AuthRequest, res) => {
       });
       return;
     }
-    console.error('Create payment order error:', errorMessage(error));
+    console.error(
+      'Create payment order error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(500).json({ status: 'error', message: 'Unable to start payment.' });
   }
 });
@@ -775,7 +795,7 @@ router.post('/verify', async (req: AuthRequest, res) => {
       return;
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     const validSignature = keySecret && isValidCheckoutSignature(
       razorpayOrderId,
       razorpayPaymentId,
@@ -827,7 +847,10 @@ router.post('/verify', async (req: AuthRequest, res) => {
       res.status(503).json({ status: 'error', message: 'Razorpay is not configured.' });
       return;
     }
-    console.error('Verify Razorpay payment error:', errorMessage(error));
+    console.error(
+      'Verify Razorpay payment error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(502).json({
       status: 'error',
       message: 'Unable to verify payment with Razorpay. Please check your order status before retrying.',
@@ -879,7 +902,10 @@ router.get('/:orderNumber/status', async (req: AuthRequest, res) => {
       });
       return;
     }
-    console.error('Fetch payment status error:', errorMessage(error));
+    console.error(
+      'Fetch payment status error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
     res.status(500).json({ status: 'error', message: 'Unable to fetch payment status.' });
   }
 });

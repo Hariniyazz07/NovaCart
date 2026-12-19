@@ -9,6 +9,7 @@ import {
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { getSafeErrorDiagnostics } from '../../backend/src/safeErrorDiagnostics';
 
 const API = 'http://localhost:5000/api';
 const WEBHOOK_SECRET = 'novacart-playwright-webhook-secret';
@@ -39,6 +40,7 @@ let tokenA = '';
 let tokenB = '';
 let orderNumber = '';
 let orderId = 0;
+let raceOrderId = 0;
 
 test.describe.serial('NovaCart payment security', () => {
   test.beforeAll(async () => {
@@ -111,9 +113,10 @@ test.describe.serial('NovaCart payment security', () => {
 
   test.afterAll(async () => {
     try {
-      if (orderId) {
+      const orderIdsToDelete = [orderId, raceOrderId].filter(Boolean);
+      if (orderIdsToDelete.length > 0) {
         await prisma.order.deleteMany({
-          where: { id: orderId },
+          where: { id: { in: orderIdsToDelete } },
         });
       }
 
@@ -256,5 +259,127 @@ test.describe.serial('NovaCart payment security', () => {
     });
 
     expect(eventCount).toBe(1);
+  });
+
+  test('9. payment.captured before local payment exists returns 503 and reconciles safely on retry', async ({ request }) => {
+    const raceRazorpayOrderId = `order_qa_race_${suffix.replace(/-/g, '').slice(0, 16)}`;
+    const racePaymentId = `pay_qa_race_${suffix.replace(/-/g, '').slice(0, 16)}`;
+    const eventId = `payment-qa-${suffix}-race`;
+
+    const rawBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: racePaymentId,
+            order_id: raceRazorpayOrderId,
+            amount: 10000,
+            currency: 'INR',
+          },
+        },
+      },
+    });
+
+    const signature = crypto
+      .createHmac('sha256', WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest('hex');
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-razorpay-signature': signature,
+      'x-razorpay-event-id': eventId,
+    };
+
+    // First delivery arrives before localPayment.razorpayOrderId is persisted.
+    const earlyResponse = await request.post(`${API}/payments/webhook`, {
+      headers,
+      data: rawBody,
+    });
+    expect(earlyResponse.status()).toBe(503);
+
+    const earlyEventCount = await prisma.razorpayWebhookEvent.count({
+      where: { eventId },
+    });
+    expect(earlyEventCount).toBe(0);
+
+    // Local payment row is now persisted with the matching razorpayOrderId.
+    const raceOrder = await prisma.order.create({
+      data: {
+        orderNumber: `NC-PAY-RACE-${suffix.slice(0, 10)}`,
+        user: { connect: { email: customerA.email } },
+        subtotal: 100,
+        deliveryFee: 0,
+        total: 100,
+        status: 'PENDING',
+        stockDeducted: false,
+        customerName: customerA.name,
+        email: customerA.email,
+        phone: '9876543210',
+        address: 'Temporary QA race address',
+        city: 'Test City',
+        state: 'Test State',
+        pincode: '123456',
+        payment: {
+          create: {
+            amount: 100,
+            currency: 'INR',
+            status: 'PENDING',
+            razorpayOrderId: raceRazorpayOrderId,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          },
+        },
+      },
+      select: { id: true },
+    });
+    raceOrderId = raceOrder.id;
+
+    // Retry with the exact same eventId now reconciles payment & order cleanly.
+    const retryResponse = await request.post(`${API}/payments/webhook`, {
+      headers,
+      data: rawBody,
+    });
+    expect(retryResponse.status()).toBe(200);
+
+    const reconciledOrder = await prisma.order.findUnique({
+      where: { id: raceOrderId },
+      include: { payment: true },
+    });
+    expect(reconciledOrder?.status).toBe('CONFIRMED');
+    expect(reconciledOrder?.payment?.status).toBe('CAPTURED');
+    expect(reconciledOrder?.payment?.razorpayPaymentId).toBe(racePaymentId);
+    expect(await prisma.razorpayWebhookEvent.count({ where: { eventId } })).toBe(1);
+
+    // Duplicate delivery is acknowledged safely without creating extra records.
+    const duplicateResponse = await request.post(`${API}/payments/webhook`, {
+      headers,
+      data: rawBody,
+    });
+    expect(duplicateResponse.status()).toBe(200);
+    expect(await prisma.razorpayWebhookEvent.count({ where: { eventId } })).toBe(1);
+    expect(await prisma.payment.count({ where: { razorpayOrderId: raceRazorpayOrderId } })).toBe(1);
+  });
+
+  test('10. safeErrorDiagnostics redacts JWT_SECRET and jwt_secret key/value pairs', async () => {
+    const previousJwtSecret = process.env.JWT_SECRET;
+    const dummySecret = `  qa-jwt-secret-${suffix}  `;
+    process.env.JWT_SECRET = dummySecret;
+
+    try {
+      const diagnostics = getSafeErrorDiagnostics(
+        new Error(`Failure with raw=${dummySecret} trimmed=${dummySecret.trim()} jwt_secret=other-token-value`)
+      );
+
+      expect(diagnostics.message).not.toContain(dummySecret);
+      expect(diagnostics.message).not.toContain(dummySecret.trim());
+      expect(diagnostics.message).not.toContain('other-token-value');
+      expect(diagnostics.message).toContain('[REDACTED]');
+    } finally {
+      if (previousJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = previousJwtSecret;
+      }
+    }
   });
 });
