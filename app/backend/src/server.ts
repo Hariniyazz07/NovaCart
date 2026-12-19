@@ -11,9 +11,12 @@ import paymentRoutes, { processExpiredPayments } from './routes/paymentRoutes';
 
 import { prisma } from './prisma';
 import { getSafeErrorDiagnostics } from './safeErrorDiagnostics';
+import { parseTrustProxySetting } from './middleware/rateLimiters';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+app.set('trust proxy', parseTrustProxySetting(process.env.TRUST_PROXY));
 
 const runPaymentCleanup = () => {
   processExpiredPayments().catch((error) => {

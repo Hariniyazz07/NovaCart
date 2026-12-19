@@ -29,6 +29,11 @@ export default defineConfig({
     timeout: 120000,
     env: {
       RAZORPAY_WEBHOOK_SECRET: 'novacart-playwright-webhook-secret',
+      RATE_LIMIT_LOGIN_MAX: '200',
+      RATE_LIMIT_REGISTER_MAX: '200',
+      RATE_LIMIT_PAYMENT_ORDER_MAX: '200',
+      RATE_LIMIT_PAYMENT_VERIFY_MAX: '200',
+      RATE_LIMIT_PAYMENT_STATUS_MAX: '200',
     },
   },
   {

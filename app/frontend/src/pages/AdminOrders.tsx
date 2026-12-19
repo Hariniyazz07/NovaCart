@@ -34,14 +34,20 @@ type OrderStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
-const statusOptions: Array<'ALL' | OrderStatus> = [
+type OrderStatusFilter = 'ALL' | OrderStatus | 'PAID_CANCELLED';
+
+const statusOptions: OrderStatusFilter[] = [
   'ALL',
   'PENDING',
   'CONFIRMED',
   'SHIPPED',
   'DELIVERED',
   'CANCELLED',
+  'PAID_CANCELLED',
 ];
+
+const isPaidCancelled = (order: AdminOrder) =>
+  order.status === 'CANCELLED' && order.payment?.status === 'CAPTURED';
 
 const formatCurrency = (value: number | string) =>
   Number(value).toLocaleString('en-IN', {
@@ -69,13 +75,19 @@ function AdminOrders() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedOrderId = searchParams.get('orderId');
+  const requestedStatus = searchParams.get('status');
+  const initialStatus: OrderStatusFilter = statusOptions.includes(
+    requestedStatus as OrderStatusFilter
+  )
+    ? (requestedStatus as OrderStatusFilter)
+    : 'ALL';
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<'ALL' | OrderStatus>('ALL');
+  const [status, setStatus] = useState<OrderStatusFilter>(initialStatus);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sortBy, setSortBy] = useState('createdAt');
@@ -396,14 +408,18 @@ function AdminOrders() {
               <select
                 value={status}
                 onChange={(event) => {
-                  setStatus(event.target.value as 'ALL' | OrderStatus);
+                  setStatus(event.target.value as OrderStatusFilter);
                   setPage(1);
                 }}
                 aria-label="Filter by order status"
               >
                 {statusOptions.map((item) => (
                   <option key={item} value={item}>
-                    {item === 'ALL' ? 'All statuses' : item}
+                    {item === 'ALL'
+                      ? 'All statuses'
+                      : item === 'PAID_CANCELLED'
+                        ? 'Paid · Cancelled (Refund Review)'
+                        : item}
                   </option>
                 ))}
               </select>
@@ -521,6 +537,11 @@ function AdminOrders() {
                             <span className={`admin-status ${order.status.toLowerCase()}`}>
                               {order.status}
                             </span>
+                            {isPaidCancelled(order) && (
+                              <small className="admin-cancel-warning">
+                                Refund review
+                              </small>
+                            )}
                           </td>
                           <td className="admin-order-actions">
                             <button
@@ -604,6 +625,11 @@ function AdminOrders() {
             </button>
             <span className="admin-modal-eyebrow">ORDER DETAILS</span>
             <h2 id="order-detail-title">#{detailOrder.orderNumber}</h2>
+            {isPaidCancelled(detailOrder) && (
+              <div className="admin-cancel-warning" role="alert">
+                Payment was CAPTURED after this order was CANCELLED. Stock was not deducted and no automatic refund was issued — reconcile manually in the Razorpay Dashboard.
+              </div>
+            )}
 
             <dl className="admin-order-detail-grid">
               <div>

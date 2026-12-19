@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
+import { loginLimiter, registerLimiter } from '../middleware/rateLimiters';
 import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
 
 const router = Router();
@@ -40,7 +41,7 @@ function logLoginFailure(stage: string, error: unknown) {
 }
 
 // REGISTER
-router.post('/register', async (req, res) => {
+router.post('/register', registerLimiter, async (req, res) => {
   try {
     const { name, email, password } = req.body ?? {};
 
@@ -116,7 +117,7 @@ router.post('/register', async (req, res) => {
 });
 
 // LOGIN
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimiter, async (req, res) => {
   let stage = 'request-validation';
 
   try {

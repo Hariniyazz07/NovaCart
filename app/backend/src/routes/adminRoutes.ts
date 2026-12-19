@@ -7,6 +7,7 @@ import {
   type AuthRequest,
 } from '../middleware/authMiddleware';
 import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
+import { restoreOrderInventory } from '../inventory';
 
 const router = Router();
 
@@ -148,6 +149,8 @@ router.get('/dashboard', async (req: AuthRequest, res) => {
       recentOrders,
       rangeOrders,
       soldItems,
+      paidCancelledOrdersCount,
+      paidCancelledOrdersList,
     ] = await Promise.all([
       prisma.order.count(),
       prisma.order.aggregate({
@@ -226,6 +229,29 @@ router.get('/dashboard', async (req: AuthRequest, res) => {
           quantity: true,
         },
       }),
+      prisma.order.count({
+        where: {
+          status: 'CANCELLED',
+          payment: { is: { status: 'CAPTURED' } },
+        },
+      }),
+      prisma.order.findMany({
+        where: {
+          status: 'CANCELLED',
+          payment: { is: { status: 'CAPTURED' } },
+        },
+        select: {
+          id: true,
+          orderNumber: true,
+          customerName: true,
+          total: true,
+          status: true,
+          createdAt: true,
+          payment: { select: { status: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      }),
     ]);
 
     const salesByDate = new Map<
@@ -293,11 +319,21 @@ router.get('/dashboard', async (req: AuthRequest, res) => {
           totalCustomers,
           totalProducts,
           pendingOrders,
+          paidCancelledOrders: paidCancelledOrdersCount,
           lowStockProducts: lowStockProductCount,
           lowStockThreshold,
         },
         sales,
         recentOrders: recentOrders.map((order) => ({
+          id: order.orderNumber,
+          numericId: order.id,
+          customerName: order.customerName,
+          date: order.createdAt,
+          total: Number(order.total),
+          status: order.status,
+          paymentStatus: order.payment?.status ?? null,
+        })),
+        paidCancelledList: paidCancelledOrdersList.map((order) => ({
           id: order.orderNumber,
           numericId: order.id,
           customerName: order.customerName,
@@ -789,6 +825,7 @@ router.get('/orders', async (req: AuthRequest, res) => {
       'SHIPPED',
       'DELIVERED',
       'CANCELLED',
+      'PAID_CANCELLED',
     ]);
     if (!allowedStatuses.has(status)) {
       res.status(400).json({
@@ -866,6 +903,7 @@ router.get('/orders', async (req: AuthRequest, res) => {
 
     const where: {
       status?: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+      payment?: { is: { status: 'CAPTURED' } };
       createdAt?: { gte?: Date; lte?: Date };
       OR?: Array<
         | { orderNumber: { contains: string } }
@@ -874,7 +912,10 @@ router.get('/orders', async (req: AuthRequest, res) => {
       >;
     } = {};
 
-    if (status !== 'ALL') {
+    if (status === 'PAID_CANCELLED') {
+      where.status = 'CANCELLED';
+      where.payment = { is: { status: 'CAPTURED' } };
+    } else if (status !== 'ALL') {
       where.status = status as typeof where.status;
     }
     if (search) {
@@ -1089,22 +1130,7 @@ router.patch('/orders/:id/status', async (req: AuthRequest, res) => {
             throw new Error('ORDER_ALREADY_CANCELLED_OR_COMPLETED');
           }
 
-          const reservation = await tx.order.updateMany({
-            where: { id, stockDeducted: true },
-            data: { stockDeducted: false },
-          });
-          if (reservation.count === 1) {
-            for (const item of order.items) {
-              await tx.product.update({
-                where: { id: item.productId },
-                data: {
-                  stock: {
-                    increment: item.quantity,
-                  },
-                },
-              });
-            }
-          }
+          await restoreOrderInventory(tx, id);
           if (order.payment) {
             await tx.payment.updateMany({
               where: {

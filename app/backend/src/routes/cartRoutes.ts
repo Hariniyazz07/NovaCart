@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { prisma } from '../prisma';
 import { protect, type AuthRequest } from '../middleware/authMiddleware';
 import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
+import { isTransactionConflict, runWithConflictRetry } from '../inventory';
 
 const router = Router();
 
@@ -217,62 +218,48 @@ router.patch('/items/:productId', async (req: AuthRequest, res) => {
       return;
     }
 
-    const cart = await prisma.cart.findUnique({
-      where: { userId: req.userId! },
-    });
+    const updatedCart = await runWithConflictRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          const cart = await tx.cart.findUnique({
+            where: { userId: req.userId! },
+          });
+          if (!cart) {
+            throw new Error('CART_NOT_FOUND');
+          }
 
-    if (!cart) {
-      res.status(404).json({
-        status: 'error',
-        message: 'Cart not found.',
-      });
-      return;
-    }
+          const product = await tx.product.findUnique({
+            where: { id: productId },
+          });
+          if (!product || quantity > product.stock) {
+            throw new Error('STOCK_UNAVAILABLE');
+          }
 
-    const product = await prisma.product.findUnique({
-      where: { id: productId },
-    });
+          const updated = await tx.cartItem.updateMany({
+            where: {
+              cartId: cart.id,
+              productId,
+            },
+            data: { quantity },
+          });
+          if (updated.count === 0) {
+            throw new Error('CART_ITEM_NOT_FOUND');
+          }
 
-    if (!product || quantity > product.stock) {
-      res.status(400).json({
-        status: 'error',
-        message: 'Requested quantity is unavailable.',
-      });
-      return;
-    }
-
-    const item = await prisma.cartItem.findUnique({
-      where: {
-        cartId_productId: {
-          cartId: cart.id,
-          productId,
+          return tx.cart.findUnique({
+            where: { id: cart.id },
+            include: {
+              items: {
+                include: {
+                  product: true,
+                },
+              },
+            },
+          });
         },
-      },
-    });
-
-    if (!item) {
-      res.status(404).json({
-        status: 'error',
-        message: 'Cart item not found.',
-      });
-      return;
-    }
-
-    await prisma.cartItem.update({
-      where: { id: item.id },
-      data: { quantity },
-    });
-
-    const updatedCart = await prisma.cart.findUnique({
-      where: { id: cart.id },
-      include: {
-        items: {
-          include: {
-            product: true,
-          },
-        },
-      },
-    });
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }
+      )
+    );
 
     res.json({
       status: 'success',
@@ -280,6 +267,36 @@ router.patch('/items/:productId', async (req: AuthRequest, res) => {
       data: updatedCart,
     });
   } catch (error) {
+    if (error instanceof Error) {
+      if (error.message === 'CART_NOT_FOUND') {
+        res.status(404).json({
+          status: 'error',
+          message: 'Cart not found.',
+        });
+        return;
+      }
+      if (error.message === 'STOCK_UNAVAILABLE') {
+        res.status(400).json({
+          status: 'error',
+          message: 'Requested quantity is unavailable.',
+        });
+        return;
+      }
+      if (error.message === 'CART_ITEM_NOT_FOUND') {
+        res.status(404).json({
+          status: 'error',
+          message: 'Cart item not found.',
+        });
+        return;
+      }
+    }
+    if (isTransactionConflict(error)) {
+      res.status(409).json({
+        status: 'error',
+        message: 'Cart changed concurrently. Please retry.',
+      });
+      return;
+    }
     console.error('Update cart error:', JSON.stringify(getSafeErrorDiagnostics(error)));
     res.status(500).json({
       status: 'error',

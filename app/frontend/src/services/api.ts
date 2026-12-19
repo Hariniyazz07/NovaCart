@@ -71,6 +71,16 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 async function readError(
   response: Response,
   notifyOnUnauthorized = false
@@ -123,11 +133,13 @@ export interface AdminDashboardData {
     totalCustomers: number;
     totalProducts: number;
     pendingOrders: number;
+    paidCancelledOrders?: number;
     lowStockProducts: number;
     lowStockThreshold: number;
   };
   sales: AdminDashboardSale[];
   recentOrders: AdminDashboardRecentOrder[];
+  paidCancelledList?: AdminDashboardRecentOrder[];
   bestSellingProducts: AdminDashboardProduct[];
   lowStockProducts: AdminLowStockProduct[];
 }
@@ -155,7 +167,7 @@ export async function getAdminDashboard(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = await response.json();
@@ -226,7 +238,7 @@ export async function getAdminProducts(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = await response.json();
@@ -252,7 +264,7 @@ async function adminProductRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   return response.json();
@@ -358,7 +370,7 @@ async function adminOrderRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   return response.json();
@@ -394,7 +406,7 @@ export async function getAdminOrders(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = await response.json();
@@ -492,7 +504,7 @@ async function adminCustomerRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   return response.json();
@@ -528,7 +540,7 @@ export async function getAdminCustomers(
   );
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = await response.json();
@@ -578,7 +590,7 @@ export async function getCurrentUser(token: string): Promise<AuthUser> {
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = (await response.json()) as { data: AuthUser };
@@ -635,7 +647,7 @@ async function cartRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   const result = await response.json();
@@ -808,7 +820,7 @@ async function orderRequest(
   });
 
   if (!response.ok) {
-    throw new Error(await readError(response, true));
+    throw new ApiError(await readError(response, true), response.status);
   }
 
   return response.json();

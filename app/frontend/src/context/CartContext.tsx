@@ -12,6 +12,7 @@ import type { Product } from '../data/products';
 import { useAuth } from './AuthContext';
 
 import {
+  ApiError,
   getUserCart,
   addCartItem,
   updateCartItem,
@@ -44,13 +45,43 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const GUEST_CART_KEY = 'novacart-cart';
 
+function isPermanentMergeError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 400 || error.status === 404)
+  );
+}
+
+function isUnauthorizedError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 function getSavedGuestCart(): CartItem[] {
   try {
     const savedCart = localStorage.getItem(GUEST_CART_KEY);
-    return savedCart ? (JSON.parse(savedCart) as CartItem[]) : [];
+    if (!savedCart) return [];
+    const parsed = JSON.parse(savedCart);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is CartItem =>
+        item !== null &&
+        typeof item === 'object' &&
+        Number.isInteger((item as CartItem).id) &&
+        (item as CartItem).id > 0 &&
+        Number.isInteger((item as CartItem).quantity) &&
+        (item as CartItem).quantity > 0
+    );
   } catch {
     return [];
   }
+}
+
+function saveGuestCart(items: CartItem[]): void {
+  if (items.length === 0) {
+    localStorage.removeItem(GUEST_CART_KEY);
+    return;
+  }
+  localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -60,6 +91,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [feedback, setFeedback] = useState<CartFeedback | null>(null);
 
   const syncingToken = useRef<string | null>(null);
+  const activeSyncPromise = useRef<{ token: string; promise: Promise<void> } | null>(null);
   const previousToken = useRef<string | null>(token);
   const feedbackTimer = useRef<number | null>(null);
 
@@ -90,58 +122,130 @@ export function CartProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Restore the user's database cart and merge any guest items.
+  // Restore the user's database cart and merge any guest items safely.
   useEffect(() => {
     const hadPreviousToken = previousToken.current !== null;
     previousToken.current = token;
 
     if (!token) {
       syncingToken.current = null;
-      // Only clear cart state when transitioning from authenticated -> logged out.
-      // Preserve guest cart items loaded from localStorage on initial mount.
+      activeSyncPromise.current = null;
+      // Only reset React cart state when transitioning from authenticated -> logged out.
+      // Preserve any retained unmerged guest items saved in localStorage.
       if (hadPreviousToken) {
-        setCartItems([]);
+        const retainedGuestItems = getSavedGuestCart();
+        queueMicrotask(() => {
+          setCartItems(retainedGuestItems);
+        });
       }
       return;
     }
 
-    if (syncingToken.current === token) {
-      return;
-    }
+    let cancelled = false;
 
-    syncingToken.current = token;
+    const runMergeIfNeeded = async () => {
+      if (activeSyncPromise.current?.token === token) {
+        await activeSyncPromise.current.promise;
+        return;
+      }
+      if (syncingToken.current === token) {
+        return;
+      }
 
-    const synchronizeCart = async () => {
-      try {
+      syncingToken.current = token;
+      const mergePromise = (async () => {
         const guestItems = getSavedGuestCart();
+        if (guestItems.length === 0) return;
 
-        // Merge guest items into the authenticated user's cart.
-        for (const item of guestItems) {
+        const retryableItems: CartItem[] = [];
+        const removedNames: string[] = [];
+
+        for (let index = 0; index < guestItems.length; index += 1) {
+          if (previousToken.current !== token) {
+            // User logged out mid-sync; retain this and remaining items.
+            retryableItems.push(...guestItems.slice(index));
+            saveGuestCart(retryableItems);
+            return;
+          }
+
+          const item = guestItems[index];
           try {
             await addCartItem(token, item.id, item.quantity);
           } catch (itemError) {
-            console.error('Guest cart item merge failed:', itemError);
+            if (isUnauthorizedError(itemError) || previousToken.current !== token) {
+              retryableItems.push(...guestItems.slice(index));
+              saveGuestCart(retryableItems);
+              return;
+            }
+            if (isPermanentMergeError(itemError)) {
+              removedNames.push(item.name || `Item #${item.id}`);
+            } else {
+              retryableItems.push(item);
+              console.error('Guest cart item merge failed (will retry):', itemError);
+            }
           }
         }
 
+        saveGuestCart(retryableItems);
+
+        if (retryableItems.length > 0 && removedNames.length > 0) {
+          showFeedback(
+            'error',
+            `Some items could not be added (${removedNames.join(', ')}). ${retryableItems.length} item${retryableItems.length === 1 ? '' : 's'} kept for retry.`
+          );
+        } else if (retryableItems.length > 0) {
+          showFeedback(
+            'error',
+            `${retryableItems.length} guest cart item${retryableItems.length === 1 ? '' : 's'} could not be synced yet and ${retryableItems.length === 1 ? 'was' : 'were'} saved to retry.`
+          );
+        } else if (removedNames.length > 0) {
+          showFeedback(
+            'error',
+            `Unavailable item${removedNames.length === 1 ? '' : 's'} skipped during cart sync: ${removedNames.join(', ')}.`
+          );
+        }
+      })();
+
+      activeSyncPromise.current = { token, promise: mergePromise };
+      try {
+        await mergePromise;
+      } finally {
+        if (activeSyncPromise.current?.promise === mergePromise) {
+          activeSyncPromise.current = null;
+        }
+      }
+    };
+
+    const synchronizeCart = async () => {
+      try {
+        await runMergeIfNeeded();
+        if (cancelled || previousToken.current !== token) return;
+
         const databaseCart = await getUserCart(token);
+        if (cancelled || previousToken.current !== token) return;
 
         setCartItems(databaseCart);
-
-        localStorage.removeItem(GUEST_CART_KEY);
       } catch (error) {
+        if (cancelled || previousToken.current !== token) return;
         console.error('Cart synchronization failed:', error);
         syncingToken.current = null;
+        if (!isUnauthorizedError(error)) {
+          showFeedback('error', 'Unable to sync your cart right now. Guest items were kept safely.');
+        }
       }
     };
 
     synchronizeCart();
-  }, [token]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, showFeedback]);
 
   // Save only guest carts locally.
   useEffect(() => {
     if (!token) {
-      localStorage.setItem(GUEST_CART_KEY, JSON.stringify(cartItems));
+      saveGuestCart(cartItems);
     }
   }, [cartItems, token]);
 

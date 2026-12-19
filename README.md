@@ -339,9 +339,9 @@ Add captured screenshots of your deployment here when presenting your portfolio:
 
 - **Educational demo scope:** No real-money payments, refunds, physical shipments, emails, or contact-form backend dispatch.
 - **Render free tier:** Cold starts can cause brief wakeup delays on idle backends (a paid always-on instance is recommended for real webhook reliability).
-- **Rate limiting:** Not yet enabled in Express middleware; recommended before any public commercial deployment.
+- **Rate limiting (in-memory):** Configurable via `RATE_LIMIT_LOGIN_MAX` (15/15m), `RATE_LIMIT_REGISTER_MAX` (10/60m), `RATE_LIMIT_PAYMENT_ORDER_MAX` (15/15m), `RATE_LIMIT_PAYMENT_VERIFY_MAX` (25/15m), `RATE_LIMIT_PAYMENT_STATUS_MAX` (40/5m), and `RATE_LIMIT_PAYMENT_WEBHOOK_MAX` (300/1m). Set `TRUST_PROXY=1` on Render (default when `NODE_ENV=production`). A shared Redis store is recommended if scaling horizontally.
 - **Catalog pagination:** Public `/api/products` returns all products (suitable for small demo catalogues); server-side pagination can be added as catalogues grow.
-- **Cart `PATCH` race:** Minor check-then-write window on cart quantity update; checkout re-validates stock transactionally so overselling cannot occur.
+- **Manual refund reconciliation:** Late `payment.captured` events on cancelled orders keep `order.status = CANCELLED` and `stockDeducted = false`, log a `LATE_CAPTURE_ON_CANCELLED_ORDER` warning, and surface in the Admin Dashboard/Orders (`PAID_CANCELLED` filter) for manual review in the Razorpay Dashboard.
 - **Float math for display:** Totals converted from Prisma `Decimal` to JS `number` for display; exact `Decimal` arithmetic is recommended for large commercial scales.
 - **Future enhancements:** Password-reset flow, wishlist, product reviews, refund workflow, email notifications, and server-side image uploads.
 

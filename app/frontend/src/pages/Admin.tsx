@@ -491,6 +491,28 @@ function Admin() {
             </div>
           ) : dashboard ? (
             <>
+              {(dashboard.cards.paidCancelledOrders ?? 0) > 0 && (
+                <section className="admin-error" role="alert">
+                  <AlertTriangle size={20} />
+                  <div>
+                    <strong>
+                      {dashboard.cards.paidCancelledOrders}{' '}
+                      {dashboard.cards.paidCancelledOrders === 1 ? 'order' : 'orders'} paid after cancellation
+                    </strong>
+                    <p>
+                      These orders remain <strong>CANCELLED</strong> (stock was not deducted) while Razorpay shows{' '}
+                      <strong>CAPTURED</strong>. They are excluded from completed sales revenue — review manually in the Razorpay Dashboard.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/orders?status=PAID_CANCELLED')}
+                  >
+                    Review orders
+                  </button>
+                </section>
+              )}
+
               <section className="admin-stats-grid">
                 <StatCard
                   label="Total revenue"
