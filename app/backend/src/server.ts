@@ -1,6 +1,6 @@
 import './loadEnvironment';
 import orderRoutes from './routes/orderRoutes';
-import express from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
 import cors from 'cors';
 
 import productRoutes from './routes/productRoutes';
@@ -32,15 +32,25 @@ const allowedOrigins = (
   process.env.FRONTEND_URL || 'http://localhost:5173'
 )
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+app.disable('x-powered-by');
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
 
 app.use(cors({
   origin: allowedOrigins,
 }));
 
-app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
-app.use(express.json());
+app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }));
+app.use(express.json({ limit: '100kb' }));
 
 app.use('/api/products', productRoutes);
 app.use('/api/auth', authRoutes);
@@ -71,6 +81,50 @@ app.get('/api/db-test', async (req, res) => {
       message: 'Database connection failed',
     });
   }
+});
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    status: 'error',
+    message: 'API endpoint not found.',
+  });
+});
+
+app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+
+  const record = error !== null && typeof error === 'object'
+    ? (error as Record<string, unknown>)
+    : null;
+
+  if (record?.type === 'entity.parse.failed') {
+    res.status(400).json({
+      status: 'error',
+      message: 'Malformed JSON request body.',
+    });
+    return;
+  }
+
+  if (record?.type === 'entity.too.large') {
+    res.status(413).json({
+      status: 'error',
+      message: 'Request payload is too large.',
+    });
+    return;
+  }
+
+  console.error(
+    'Unhandled server error:',
+    JSON.stringify(getSafeErrorDiagnostics(error))
+  );
+
+  res.status(500).json({
+    status: 'error',
+    message: 'Internal server error.',
+  });
 });
 
 app.listen(Number(PORT), '0.0.0.0', () => {

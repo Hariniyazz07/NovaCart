@@ -156,7 +156,6 @@ function AdminOrders() {
     if (!Number.isInteger(orderId) || orderId <= 0) return;
 
     let cancelled = false;
-    setDetailLoading(true);
     getAdminOrder(token, orderId)
       .then((order) => {
         if (!cancelled) setDetailOrder(order);
@@ -169,9 +168,6 @@ function AdminOrders() {
               : 'Unable to load order details.'
           );
         }
-      })
-      .finally(() => {
-        if (!cancelled) setDetailLoading(false);
       });
 
     return () => {
@@ -486,7 +482,13 @@ function AdminOrders() {
                           <td data-label="Date">{formatDate(order.createdAt)}</td>
                           <td data-label="Total">{formatCurrency(order.total)}</td>
                           <td data-label="Payment">
-                            <span className="admin-payment">
+                            <span
+                              className={`admin-payment ${
+                                order.payment?.status
+                                  ? order.payment.status.toLowerCase()
+                                  : ''
+                              }`}
+                            >
                               {order.payment?.status ?? 'Legacy'}
                             </span>
                           </td>

@@ -223,6 +223,11 @@ function AdminProducts() {
 
     try {
       await updateAdminProduct(token, product.id, { stock: nextStock });
+      setStockDrafts((current) => {
+        const copy = { ...current };
+        delete copy[product.id];
+        return copy;
+      });
       setSuccess(`Stock updated for ${product.name}.`);
       setReloadKey((current) => current + 1);
     } catch (reason) {
@@ -519,12 +524,19 @@ function AdminProducts() {
                                       [product.id]: event.target.value,
                                     }))
                                   }
-                                  onBlur={(event) =>
-                                    adjustStock(
-                                      product,
-                                      Number(event.target.value)
-                                    )
-                                  }
+                                  onBlur={(event) => {
+                                    const raw = event.target.value.trim();
+                                    const nextValue = raw === '' ? NaN : Number(raw);
+                                    if (nextValue === product.stock) {
+                                      setStockDrafts((current) => {
+                                        const copy = { ...current };
+                                        delete copy[product.id];
+                                        return copy;
+                                      });
+                                      return;
+                                    }
+                                    adjustStock(product, nextValue);
+                                  }}
                                   aria-label={`${product.name} stock`}
                                 />
                                 <button

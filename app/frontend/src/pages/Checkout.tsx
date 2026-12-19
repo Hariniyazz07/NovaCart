@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, AlertTriangle, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
 import { useOrders } from '../context/OrderContext';
 import { useCart } from '../context/CartContext';
 import {
@@ -199,129 +200,196 @@ function Checkout() {
   const displayedDeliveryFee = serverSummary?.deliveryFee ?? deliveryFee;
   const displayedTotal = serverSummary?.total ?? total;
 
+  if (cartItems.length === 0 && !serverSummary) {
+    return (
+      <main className="checkout-page">
+        <div className="checkout-empty">
+          <div className="checkout-empty-icon">
+            <ShoppingBag size={36} />
+          </div>
+          <h1>Your cart is empty<span>.</span></h1>
+          <p>Add items to your cart before proceeding to checkout.</p>
+          <Link to="/" className="primary-button">
+            <ArrowLeft size={16} />
+            Browse products
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="checkout-page">
       <div className="checkout-heading">
-        <h1>
-          Checkout<span style={{ color: '#8b5cf6' }}>.</span>
-        </h1>
-        <p>Review your order before placing it.</p>
+        <div>
+          <span className="section-eyebrow">SECURE CHECKOUT</span>
+          <h1>
+            Checkout<span style={{ color: '#8b5cf6' }}>.</span>
+          </h1>
+          <p>Enter sample delivery details and review your order before continuing.</p>
+        </div>
+        <Link to="/cart" className="checkout-back-link">
+          <ArrowLeft size={16} />
+          Back to cart
+        </Link>
+      </div>
+
+      <div className="checkout-demo-banner" role="note">
+        <ShieldCheck size={18} />
+        <div>
+          <strong>Razorpay Test Mode — Educational Demo</strong>
+          <span>
+            Payments are simulated. Do not enter real card details, UPI PINs, or banking credentials.
+          </span>
+        </div>
       </div>
 
       <div className="checkout-layout">
         <section className="checkout-panel delivery-panel">
           <h2>Delivery Information</h2>
           <form id="delivery-form" onSubmit={handlePlaceOrder}>
-            <label htmlFor="checkout-name">Full Name</label>
-            <input
-              id="checkout-name"
-              type="text"
-              placeholder="Enter your full name"
-              value={deliveryDetails.name}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, name: e.target.value })}
-              required
-            />
-            <label htmlFor="checkout-email">Email Address</label>
-            <input
-              id="checkout-email"
-              type="email"
-              placeholder="Enter your email"
-              value={deliveryDetails.email}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, email: e.target.value })}
-              required
-            />
-            <label htmlFor="checkout-phone">Phone Number</label>
+            <div className="checkout-form-row">
+              <div>
+                <label htmlFor="checkout-name">Full Name</label>
+                <input
+                  id="checkout-name"
+                  type="text"
+                  placeholder="Enter your full name"
+                  value={deliveryDetails.name}
+                  onChange={(e) => setDeliveryDetails({ ...deliveryDetails, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-email">Email Address</label>
+                <input
+                  id="checkout-email"
+                  type="email"
+                  placeholder="Enter your email"
+                  value={deliveryDetails.email}
+                  onChange={(e) => setDeliveryDetails({ ...deliveryDetails, email: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <label htmlFor="checkout-phone">Phone Number (Indian 10-digit)</label>
             <input
               id="checkout-phone"
               type="tel"
-              placeholder="10-digit mobile number"
-              pattern="[0-9]{10}"
+              inputMode="numeric"
+              placeholder="10-digit mobile number (starts with 6-9)"
+              pattern="[6-9][0-9]{9}"
               maxLength={10}
               value={deliveryDetails.phone}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, phone: e.target.value })}
+              onChange={(e) =>
+                setDeliveryDetails({
+                  ...deliveryDetails,
+                  phone: e.target.value.replace(/\D/g, '').slice(0, 10),
+                })
+              }
               required
             />
+
             <label htmlFor="checkout-address">House / Apartment Address</label>
             <textarea
               id="checkout-address"
-              placeholder="Enter your complete address"
+              placeholder="Enter sample street address"
               value={deliveryDetails.address}
               onChange={(e) => setDeliveryDetails({ ...deliveryDetails, address: e.target.value })}
               required
             />
-            <label htmlFor="checkout-city">City</label>
-            <input
-              id="checkout-city"
-              type="text"
-              placeholder="Enter city"
-              value={deliveryDetails.city}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, city: e.target.value })}
-              required
-            />
-            <label htmlFor="checkout-state">State</label>
-            <input
-              id="checkout-state"
-              type="text"
-              placeholder="Enter state"
-              value={deliveryDetails.state}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, state: e.target.value })}
-              required
-            />
-            <label htmlFor="checkout-pincode">PIN Code</label>
-            <input
-              id="checkout-pincode"
-              type="text"
-              placeholder="6-digit PIN code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={deliveryDetails.pincode}
-              onChange={(e) => setDeliveryDetails({ ...deliveryDetails, pincode: e.target.value })}
-              required
-            />
+
+            <div className="checkout-form-row checkout-form-row-three">
+              <div>
+                <label htmlFor="checkout-city">City</label>
+                <input
+                  id="checkout-city"
+                  type="text"
+                  placeholder="City"
+                  value={deliveryDetails.city}
+                  onChange={(e) => setDeliveryDetails({ ...deliveryDetails, city: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-state">State</label>
+                <input
+                  id="checkout-state"
+                  type="text"
+                  placeholder="State"
+                  value={deliveryDetails.state}
+                  onChange={(e) => setDeliveryDetails({ ...deliveryDetails, state: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor="checkout-pincode">PIN Code</label>
+                <input
+                  id="checkout-pincode"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="6-digit PIN"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={deliveryDetails.pincode}
+                  onChange={(e) =>
+                    setDeliveryDetails({
+                      ...deliveryDetails,
+                      pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                    })
+                  }
+                  required
+                />
+              </div>
+            </div>
           </form>
         </section>
 
-        <section className="checkout-panel">
-          <h2>Order Summary</h2>
-          {displayedItems.length === 0 ? (
-            <p>Your cart is currently empty.</p>
-          ) : displayedItems.map((item, index) => (
-            <div className="checkout-product" key={`${item.name}-${index}`}>
-              <span>{item.name} × {item.quantity}</span>
-              <span>{formatPrice(item.price * item.quantity)}</span>
-            </div>
-          ))}
-        </section>
+        <aside className="checkout-sidebar">
+          <section className="checkout-panel">
+            <h2>Order Summary</h2>
+            {displayedItems.length === 0 ? (
+              <p className="checkout-muted">Your cart is currently empty.</p>
+            ) : displayedItems.map((item, index) => (
+              <div className="checkout-product" key={`${item.name}-${index}`}>
+                <span>{item.name} × {item.quantity}</span>
+                <span>{formatPrice(item.price * item.quantity)}</span>
+              </div>
+            ))}
+          </section>
 
-        <section className="checkout-panel">
-          <h2>Payment Summary</h2>
-          <div className="checkout-total-row">
-            <span>Subtotal</span>
-            <span>{formatPrice(displayedSubtotal)}</span>
-          </div>
-          <div className="checkout-total-row">
-            <span>Delivery</span>
-            <span>{displayedDeliveryFee === 0 ? 'FREE' : formatPrice(displayedDeliveryFee)}</span>
-          </div>
-          <div className="checkout-grand-total">
-            <span>Total</span>
-            <strong>{formatPrice(displayedTotal)}</strong>
-          </div>
-          {orderError && (
-            <p role="alert" style={{ color: '#dc2626', marginTop: '12px', fontSize: '14px' }}>
-              {orderError}
-            </p>
-          )}
-          <button
-            type="submit"
-            form="delivery-form"
-            className="place-order-button"
-            disabled={isPlacingOrder || cartItems.length === 0}
-          >
-            {isPlacingOrder ? 'Processing Payment...' : 'Pay Now'}
-          </button>
-          <p className="checkout-note">Secure Razorpay test checkout</p>
-        </section>
+          <section className="checkout-panel">
+            <h2>Payment Summary</h2>
+            <div className="checkout-total-row">
+              <span>Subtotal</span>
+              <span>{formatPrice(displayedSubtotal)}</span>
+            </div>
+            <div className="checkout-total-row">
+              <span>Delivery (Demo)</span>
+              <span>{displayedDeliveryFee === 0 ? 'FREE' : formatPrice(displayedDeliveryFee)}</span>
+            </div>
+            <div className="checkout-grand-total">
+              <span>Total</span>
+              <strong>{formatPrice(displayedTotal)}</strong>
+            </div>
+            {orderError && (
+              <div className="checkout-error" role="alert">
+                <AlertTriangle size={16} />
+                <span>{orderError}</span>
+              </div>
+            )}
+            <button
+              type="submit"
+              form="delivery-form"
+              className="place-order-button"
+              disabled={isPlacingOrder || cartItems.length === 0}
+            >
+              {isPlacingOrder ? 'Processing Payment...' : `Pay ${formatPrice(displayedTotal)} (Test Mode)`}
+            </button>
+            <p className="checkout-note">Simulated payment via Razorpay Test Mode</p>
+          </section>
+        </aside>
       </div>
     </main>
   );

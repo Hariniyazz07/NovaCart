@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -27,69 +26,73 @@ const OrderContext = createContext<OrderContextType | undefined>(
   undefined
 );
 
+interface OrderState {
+  forToken: string | null;
+  orders: Order[];
+  error: string | null;
+}
+
 export function OrderProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<OrderState>({
+    forToken: null,
+    orders: [],
+    error: null,
+  });
+  const [refreshing, setRefreshing] = useState(false);
 
   // Fetch orders belonging to the currently logged-in user.
   const refreshOrders = async () => {
     if (!token) {
-      setOrders([]);
+      setState({ forToken: null, orders: [], error: null });
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    setRefreshing(true);
 
     try {
       const databaseOrders = await getUserOrders(token);
-      setOrders(databaseOrders);
+      setState({ forToken: token, orders: databaseOrders, error: null });
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Unable to fetch orders.';
 
-      setError(message);
+      setState((current) => ({
+        forToken: token,
+        orders: current.forToken === token ? current.orders : [],
+        error: message,
+      }));
       throw err;
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   // Load orders whenever the authentication token changes.
   useEffect(() => {
-    let cancelled = false;
-
     if (!token) {
-      setOrders([]);
-      setError(null);
-      setLoading(false);
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    let cancelled = false;
 
     getUserOrders(token)
       .then((databaseOrders) => {
         if (!cancelled) {
-          setOrders(databaseOrders);
+          setState({ forToken: token, orders: databaseOrders, error: null });
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Unable to fetch orders.'
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+          setState({
+            forToken: token,
+            orders: [],
+            error:
+              err instanceof Error
+                ? err.message
+                : 'Unable to fetch orders.',
+          });
         }
       });
 
@@ -97,6 +100,10 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [token]);
+
+  const orders = token && state.forToken === token ? state.orders : [];
+  const error = token && state.forToken === token ? state.error : null;
+  const loading = refreshing || (Boolean(token) && state.forToken !== token);
 
   return (
     <OrderContext.Provider
@@ -112,6 +119,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useOrders() {
   const context = useContext(OrderContext);
 

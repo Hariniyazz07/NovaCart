@@ -31,17 +31,11 @@ function getRazorpay(): Razorpay {
     throw new Error('RAZORPAY_CONFIGURATION_MISSING');
   }
 
-  console.log('Razorpay credential diagnostics:', {
-    keyIdPresent: Boolean(keyId),
-    keySecretPresent: Boolean(keySecret),
-    keyIdPrefixValid: keyId.startsWith('rzp_test_'),
-    keyIdHasWhitespace: keyId !== keyId.trim(),
-    keySecretHasWhitespace: keySecret !== keySecret.trim(),
-    keyIdLength: keyId.length,
-    keySecretLength: keySecret.length,
-  });
+  if (!keyId.trim().startsWith('rzp_test_')) {
+    console.warn('Razorpay key does not start with rzp_test_. NovaCart is intended for Test Mode only.');
+  }
 
-  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+  return new Razorpay({ key_id: keyId.trim(), key_secret: keySecret.trim() });
 }
 
 function readDeliveryDetails(body: unknown) {

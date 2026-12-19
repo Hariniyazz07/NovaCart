@@ -687,6 +687,23 @@
   background: #242430;
 }
 
+.admin-payment.captured {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.admin-payment.pending,
+.admin-payment.authorized {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.admin-payment.failed,
+.admin-payment.expired {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+}
+
 .admin-view-button {
   min-height: 28px;
   padding: 0 9px;

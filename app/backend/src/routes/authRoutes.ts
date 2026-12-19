@@ -2,8 +2,11 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
+import { protect, type AuthRequest } from '../middleware/authMiddleware';
+import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
 
 const router = Router();
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function createToken(userId: number) {
   const secret = process.env.JWT_SECRET;
@@ -39,19 +42,23 @@ function logLoginFailure(stage: string, error: unknown) {
 // REGISTER
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body ?? {};
 
     if (
       typeof name !== 'string' ||
       typeof email !== 'string' ||
       typeof password !== 'string' ||
-      !name.trim() ||
+      name.trim().length < 2 ||
+      name.trim().length > 100 ||
       !email.trim() ||
-      password.length < 6
+      email.trim().length > 191 ||
+      !EMAIL_PATTERN.test(email.trim()) ||
+      password.length < 6 ||
+      password.length > 128
     ) {
       res.status(400).json({
         status: 'error',
-        message: 'Enter a name, valid email, and password of at least 6 characters.',
+        message: 'Enter a name (2–100 chars), valid email, and password (6–128 chars).',
       });
       return;
     }
@@ -96,7 +103,10 @@ router.post('/register', async (req, res) => {
       user,
     });
   } catch (error) {
-    console.error('Registration error:', error);
+    console.error(
+      'Registration error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
 
     res.status(500).json({
       status: 'error',
@@ -110,7 +120,7 @@ router.post('/login', async (req, res) => {
   let stage = 'request-validation';
 
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
     if (
       typeof email !== 'string' ||
@@ -174,6 +184,44 @@ router.post('/login', async (req, res) => {
     res.status(500).json({
       status: 'error',
       message: 'Unable to log in.',
+    });
+  }
+});
+
+// CURRENT USER PROFILE
+router.get('/me', protect, async (req: AuthRequest, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+
+    if (!user) {
+      res.status(404).json({
+        status: 'error',
+        message: 'Account not found.',
+      });
+      return;
+    }
+
+    res.json({
+      status: 'success',
+      data: user,
+    });
+  } catch (error) {
+    console.error(
+      'Fetch current user error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
+    res.status(500).json({
+      status: 'error',
+      message: 'Unable to fetch profile information.',
     });
   }
 });

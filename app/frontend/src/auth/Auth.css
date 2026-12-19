@@ -110,8 +110,13 @@
   transition: background 0.2s;
 }
 
-.auth-submit:hover {
+.auth-submit:hover:not(:disabled) {
   background: #7542e8;
+}
+
+.auth-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .auth-switch {
@@ -127,9 +132,21 @@
 }
 
 .auth-error {
-  color: #ff7777;
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 8px;
+  padding: 10px 12px;
   font-size: 13px;
-  margin-top: 12px;
+  margin-top: 14px;
+}
+
+.auth-demo-note {
+  margin-top: 14px;
+  text-align: center;
+  color: #777584;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 @media (max-width: 480px) {

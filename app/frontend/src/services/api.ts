@@ -59,6 +59,7 @@ function mapProduct(product: DatabaseProduct): Product {
     originalPrice: Number(product.originalPrice ?? product.price),
     rating: Number(product.rating),
     reviews: 0,
+    stock: Number(product.stock ?? 0),
     image: product.imageUrl,
     description: product.description,
   };
@@ -546,6 +547,30 @@ export async function getProducts(): Promise<Product[]> {
 
   const result: ProductsResponse = await response.json();
   return result.data.map(mapProduct);
+}
+
+export async function getProductById(productId: number): Promise<Product> {
+  const response = await fetch(`${API_BASE_URL}/products/${productId}`);
+
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+
+  const result = (await response.json()) as { data: DatabaseProduct };
+  return mapProduct(result.data);
+}
+
+export async function getCurrentUser(token: string): Promise<AuthUser> {
+  const response = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    throw new Error(await readError(response));
+  }
+
+  const result = (await response.json()) as { data: AuthUser };
+  return result.data;
 }
 
 export async function registerUser(

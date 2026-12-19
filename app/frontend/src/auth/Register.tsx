@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, ShoppingBag } from 'lucide-react';
@@ -21,6 +20,19 @@ function Register() {
     e.preventDefault();
     setError('');
 
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+
+    if (trimmedName.length < 2) {
+      setError('Enter your full name (at least 2 characters).');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+
     if (password.length < 6) {
       setError('Password must contain at least 6 characters.');
       return;
@@ -34,8 +46,8 @@ function Register() {
     setLoading(true);
 
     try {
-      await register(name, email, password);
-      navigate('/');
+      await register(trimmedName, trimmedEmail, password);
+      navigate('/', { replace: true });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Registration failed.'
@@ -62,29 +74,38 @@ function Register() {
         </p>
 
         <form onSubmit={handleSubmit}>
-          <label>Full name</label>
+          <label htmlFor="register-name">Full name</label>
           <input
+            id="register-name"
             type="text"
             placeholder="Enter your name"
+            autoComplete="name"
+            maxLength={100}
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
           />
 
-          <label>Email address</label>
+          <label htmlFor="register-email">Email address</label>
           <input
+            id="register-email"
             type="email"
             placeholder="you@example.com"
+            autoComplete="email"
+            maxLength={191}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
 
-          <label>Password</label>
+          <label htmlFor="register-password">Password</label>
           <div className="password-field">
             <input
+              id="register-password"
               type={showPassword ? 'text' : 'password'}
               placeholder="Minimum 6 characters"
+              autoComplete="new-password"
+              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
@@ -93,21 +114,24 @@ function Register() {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
 
-          <label>Confirm password</label>
+          <label htmlFor="register-confirm-password">Confirm password</label>
           <input
+            id="register-confirm-password"
             type="password"
             placeholder="Re-enter your password"
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required
           />
 
-          {error && <p className="auth-error">{error}</p>}
+          {error && <p className="auth-error" role="alert">{error}</p>}
 
           <button
             type="submit"
@@ -120,6 +144,9 @@ function Register() {
 
         <p className="auth-switch">
           Already have an account? <Link to="/login">Sign in</Link>
+        </p>
+        <p className="auth-demo-note">
+          Educational demo — use a unique test password.
         </p>
       </div>
     </div>

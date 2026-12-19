@@ -205,9 +205,11 @@ function SalesChart({
 function Admin() {
   const { user, token, logout } = useAuth();
   const navigate = useNavigate();
-  const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [dashboardState, setDashboardState] = useState<{
+    key: string;
+    data: AdminDashboardData | null;
+    error: string;
+  }>({ key: '', data: null, error: '' });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -225,34 +227,40 @@ function Admin() {
   );
   const [endDate, setEndDate] = useState(toDateInputValue(today));
 
+  const requestKey = `${token ?? ''}|${startDate}|${endDate}|${lowStockThreshold}|${reloadKey}`;
+
   useEffect(() => {
     if (!token) return;
 
     let cancelled = false;
-    setLoading(true);
-    setError('');
 
     getAdminDashboard(token, startDate, endDate, lowStockThreshold)
       .then((data) => {
-        if (!cancelled) setDashboard(data);
+        if (!cancelled) {
+          setDashboardState({ key: requestKey, data, error: '' });
+        }
       })
       .catch((reason) => {
         if (!cancelled) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Unable to load dashboard analytics.'
-          );
+          setDashboardState({
+            key: requestKey,
+            data: null,
+            error:
+              reason instanceof Error
+                ? reason.message
+                : 'Unable to load dashboard analytics.',
+          });
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [token, startDate, endDate, lowStockThreshold, reloadKey]);
+  }, [token, startDate, endDate, lowStockThreshold, reloadKey, requestKey]);
+
+  const loading = Boolean(token) && dashboardState.key !== requestKey;
+  const dashboard = dashboardState.key === requestKey ? dashboardState.data : null;
+  const error = dashboardState.key === requestKey ? dashboardState.error : '';
 
   const filteredRecentOrders = useMemo(() => {
     if (!dashboard) return [];
@@ -417,7 +425,10 @@ function Admin() {
           <section className="admin-heading">
             <div>
               <span>OVERVIEW</span>
-              <h1>Good {today.getHours() < 12 ? 'morning' : 'evening'}, {user?.name?.split(' ')[0] ?? 'Admin'}.</h1>
+              <h1>
+                Good {today.getHours() < 12 ? 'morning' : today.getHours() < 17 ? 'afternoon' : 'evening'},{' '}
+                {user?.name?.split(' ')[0] ?? 'Admin'}.
+              </h1>
               <p>Here is what is happening across NovaCart.</p>
             </div>
 
@@ -575,7 +586,15 @@ function Admin() {
                               <td data-label="Date">{formatDate(order.date)}</td>
                               <td data-label="Total">{formatCurrency(order.total)}</td>
                               <td data-label="Payment">
-                                <span className="admin-payment">Not tracked</span>
+                                <span
+                                  className={`admin-payment ${
+                                    order.paymentStatus
+                                      ? order.paymentStatus.toLowerCase()
+                                      : ''
+                                  }`}
+                                >
+                                  {order.paymentStatus ?? 'Legacy'}
+                                </span>
                               </td>
                               <td data-label="Status">
                                 <span className={`admin-status ${order.status.toLowerCase()}`}>
@@ -695,9 +714,30 @@ function Admin() {
               </div>
               <div>
                 <dt>Payment</dt>
-                <dd>Not tracked in the current database schema</dd>
+                <dd>
+                  <span
+                    className={`admin-payment ${
+                      selectedOrder.paymentStatus
+                        ? selectedOrder.paymentStatus.toLowerCase()
+                        : ''
+                    }`}
+                  >
+                    {selectedOrder.paymentStatus
+                      ? `${selectedOrder.paymentStatus} (Razorpay Test Mode)`
+                      : 'No payment record (legacy order)'}
+                  </span>
+                </dd>
               </div>
             </dl>
+            <div style={{ marginTop: '20px', display: 'flex', justifyContent: 'flex-end' }}>
+              <Link
+                to={`/admin/orders?orderId=${selectedOrder.numericId}`}
+                className="admin-save-button"
+                onClick={() => setSelectedOrder(null)}
+              >
+                Open full order details
+              </Link>
+            </div>
           </section>
         </div>
       )}

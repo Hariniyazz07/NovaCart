@@ -71,6 +71,14 @@ router.post('/items', async (req: AuthRequest, res) => {
       return;
     }
 
+    if (product.stock <= 0) {
+      res.status(400).json({
+        status: 'error',
+        message: 'This product is currently out of stock.',
+      });
+      return;
+    }
+
     if (quantity > product.stock) {
       res.status(400).json({
         status: 'error',

@@ -23,7 +23,7 @@ body {
   background: #09090d;
 }
 
-button, input {
+button, input, select, textarea {
   font: inherit;
 }
 
