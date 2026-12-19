@@ -4,7 +4,7 @@ import './InfoPage.css';
 
 function NotFound() {
   return (
-    <main className="info-page not-found-page">
+    <main id="main-content" className="info-page not-found-page">
       <div className="info-hero">
         <div className="info-icon">
           <Compass />

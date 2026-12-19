@@ -58,7 +58,7 @@ function Register() {
   };
 
   return (
-    <div className="auth-page">
+    <main id="main-content" className="auth-page">
       <div className="auth-card">
         <Link to="/" className="auth-logo">
           NOVACART<span>.</span>
@@ -149,7 +149,7 @@ function Register() {
           Educational demo — use a unique test password.
         </p>
       </div>
-    </div>
+    </main>
   );
 }
 

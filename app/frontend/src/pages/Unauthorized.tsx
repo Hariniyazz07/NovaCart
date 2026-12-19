@@ -3,7 +3,7 @@ import './Admin.css';
 
 function Unauthorized() {
   return (
-    <main className="admin-page">
+    <main id="main-content" className="admin-page">
       <section className="admin-card">
         <span className="admin-eyebrow">403 FORBIDDEN</span>
         <h1>Administrator access required</h1>

@@ -37,6 +37,9 @@ export default defineConfig({
     url: 'http://127.0.0.1:5173',
     reuseExistingServer: false,
     timeout: 120000,
+    env: {
+      VITE_API_URL: 'http://localhost:5000/api',
+    },
   },
 ],
 });

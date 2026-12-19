@@ -98,7 +98,9 @@ function Checkout() {
     } catch (error) {
       console.error('Payment succeeded, but order history refresh failed:', error);
     }
-    navigate('/order-success', { state: { order } });
+    navigate(`/order-success?order=${encodeURIComponent(order.id)}`, {
+      state: { order },
+    });
   };
 
   const handlePlaceOrder = async (e: FormEvent<HTMLFormElement>) => {
@@ -202,7 +204,7 @@ function Checkout() {
 
   if (cartItems.length === 0 && !serverSummary) {
     return (
-      <main className="checkout-page">
+      <main id="main-content" className="checkout-page">
         <div className="checkout-empty">
           <div className="checkout-empty-icon">
             <ShoppingBag size={36} />
@@ -219,7 +221,7 @@ function Checkout() {
   }
 
   return (
-    <main className="checkout-page">
+    <main id="main-content" className="checkout-page">
       <div className="checkout-heading">
         <div>
           <span className="section-eyebrow">SECURE CHECKOUT</span>

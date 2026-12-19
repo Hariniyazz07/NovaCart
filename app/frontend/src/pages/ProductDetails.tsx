@@ -132,7 +132,7 @@ function ProductDetails() {
 
   if (loading) {
     return (
-      <main className="product-details-page">
+      <main id="main-content" className="product-details-page">
         <div className="pd-state" role="status">
           <div className="pd-spinner" />
           <p>Loading product details...</p>
@@ -143,7 +143,7 @@ function ProductDetails() {
 
   if (error || !product) {
     return (
-      <main className="product-details-page">
+      <main id="main-content" className="product-details-page">
         <div className="pd-state pd-error" role="alert">
           <AlertCircle size={32} />
           <h1>Product unavailable</h1>
@@ -211,7 +211,7 @@ function ProductDetails() {
   };
 
   return (
-    <main className="product-details-page">
+    <main id="main-content" className="product-details-page">
       <div className="pd-breadcrumb">
         <Link to="/" className="pd-back-link">
           <ArrowLeft size={16} />

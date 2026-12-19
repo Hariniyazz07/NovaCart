@@ -866,20 +866,20 @@ function App() {
             </div>
 
             <div className="footer-column">
-              <h3>Explore</h3>
+              <h2>Explore</h2>
               <Link to="/">Home</Link>
               <Link to="/about">About Us</Link>
               <Link to="/contact">Contact Us</Link>
             </div>
 
             <div className="footer-column">
-              <h3>Information</h3>
+              <h2>Information</h2>
               <Link to="/privacy-policy">Privacy Policy</Link>
               <Link to="/terms">Terms &amp; Conditions</Link>
             </div>
 
             <div className="footer-column">
-              <h3>Customer Help</h3>
+              <h2>Customer Help</h2>
               <Link to="/shipping-policy">Shipping Policy</Link>
               <Link to="/refund-policy">Cancellation &amp; Refunds</Link>
             </div>

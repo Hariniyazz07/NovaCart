@@ -398,6 +398,15 @@ const validateProductInput = (
     }
   }
 
+  if (
+    price !== undefined &&
+    originalPrice !== null &&
+    originalPrice !== undefined &&
+    originalPrice <= price
+  ) {
+    throw new Error('Original price must be greater than the selling price.');
+  }
+
   let stock: number | undefined;
   if (!partial || Object.prototype.hasOwnProperty.call(body, 'stock')) {
     stock = Number(body.stock);
@@ -544,6 +553,7 @@ router.post('/products', async (req: AuthRequest, res) => {
       const isValidation =
         error.message.includes('Product') ||
         error.message.includes('Price') ||
+        error.message.includes('Original price') ||
         error.message.includes('Stock') ||
         error.message.includes('description') ||
         error.message.includes('category') ||
@@ -620,6 +630,33 @@ router.patch('/products/:id', async (req: AuthRequest, res) => {
       return;
     }
 
+    if (
+      data.price !== undefined ||
+      Object.prototype.hasOwnProperty.call(data, 'originalPrice')
+    ) {
+      const effectivePrice =
+        data.price !== undefined ? Number(data.price) : Number(existing.price);
+      const effectiveOriginalPrice = Object.prototype.hasOwnProperty.call(
+        data,
+        'originalPrice'
+      )
+        ? (data.originalPrice as number | null)
+        : existing.originalPrice === null
+          ? null
+          : Number(existing.originalPrice);
+
+      if (
+        effectiveOriginalPrice !== null &&
+        effectiveOriginalPrice <= effectivePrice
+      ) {
+        res.status(400).json({
+          status: 'error',
+          message: 'Original price must be greater than the selling price.',
+        });
+        return;
+      }
+    }
+
     if (typeof data.name === 'string' && data.name !== existing.name) {
       const duplicate = await prisma.product.findFirst({
         where: { name: data.name, NOT: { id } },
@@ -648,6 +685,7 @@ router.patch('/products/:id', async (req: AuthRequest, res) => {
       const isValidation =
         error.message.includes('Product') ||
         error.message.includes('Price') ||
+        error.message.includes('Original price') ||
         error.message.includes('Stock') ||
         error.message.includes('description') ||
         error.message.includes('category') ||

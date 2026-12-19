@@ -36,7 +36,7 @@ function Cart() {
 
   if (cartItems.length === 0) {
     return (
-      <section className="cart-page">
+      <main id="main-content" className="cart-page">
         <div className="empty-cart">
           <div className="empty-cart-icon">
             <ShoppingBag size={38} />
@@ -50,12 +50,12 @@ function Cart() {
             Continue shopping
           </Link>
         </div>
-      </section>
+      </main>
     );
   }
 
   return (
-    <section className="cart-page">
+    <main id="main-content" className="cart-page">
       <div className="cart-header">
         <div>
           <span className="section-eyebrow">YOUR SHOPPING BAG</span>
@@ -104,11 +104,11 @@ function Cart() {
 
                   <div>
                     <span>{item.category}</span>
-                    <h3>
+                    <h2>
                       <Link to={`/products/${item.id}`} className="cart-product-link">
                         {item.name}
                       </Link>
-                    </h3>
+                    </h2>
 
                     {isOutOfStock ? (
                       <p className="cart-stock-warning">
@@ -203,7 +203,7 @@ function Cart() {
           </div>
         </aside>
       </div>
-    </section>
+    </main>
   );
 }
 

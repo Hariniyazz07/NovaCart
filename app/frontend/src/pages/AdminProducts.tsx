@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -39,6 +39,9 @@ const emptyForm: AdminProductInput = {
   imageUrl: '',
   stock: 0,
 };
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const formatCurrency = (value: number | string) =>
   Number(value).toLocaleString('en-IN', {
@@ -82,6 +85,10 @@ function AdminProducts() {
     useState<AdminProduct | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [stockDrafts, setStockDrafts] = useState<Record<number, string>>({});
+  const formModalRef = useRef<HTMLElement | null>(null);
+  const deleteModalRef = useRef<HTMLElement | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const wasModalOpenRef = useRef(false);
 
   useEffect(() => {
     if (!token) return;
@@ -138,7 +145,15 @@ function AdminProducts() {
     [categories]
   );
 
+  const captureTrigger = () => {
+    lastTriggerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  };
+
   const openCreate = () => {
+    captureTrigger();
     setEditingProduct(null);
     setForm(emptyForm);
     setFormError('');
@@ -146,6 +161,7 @@ function AdminProducts() {
   };
 
   const openEdit = (product: AdminProduct) => {
+    captureTrigger();
     setEditingProduct(product);
     setForm({
       name: product.name,
@@ -163,17 +179,81 @@ function AdminProducts() {
     setFormOpen(true);
   };
 
+  const openDelete = (product: AdminProduct) => {
+    captureTrigger();
+    setDeleteProduct(product);
+  };
+
+  const isDeleteOpen = deleteProduct !== null;
+
   useEffect(() => {
-    if (!formOpen && !deleteProduct) return;
+    const isAnyModalOpen = formOpen || isDeleteOpen;
+
+    if (isAnyModalOpen) {
+      wasModalOpenRef.current = true;
+      const modal = formOpen ? formModalRef.current : deleteModalRef.current;
+      if (modal) {
+        const preferredTarget = formOpen
+          ? modal.querySelector<HTMLElement>('input:not([disabled]), textarea:not([disabled]), select:not([disabled])')
+          : modal.querySelector<HTMLElement>('.admin-cancel-button:not([disabled])');
+        const fallbackTarget = modal.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        (preferredTarget ?? fallbackTarget ?? modal).focus();
+      }
+      return;
+    }
+
+    if (wasModalOpenRef.current) {
+      wasModalOpenRef.current = false;
+      const trigger = lastTriggerRef.current;
+      lastTriggerRef.current = null;
+      if (trigger && trigger.isConnected) {
+        trigger.focus();
+      }
+    }
+  }, [formOpen, isDeleteOpen]);
+
+  useEffect(() => {
+    if (!formOpen && !isDeleteOpen) return;
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (!saving) setFormOpen(false);
-        if (!deleting) setDeleteProduct(null);
+        if (formOpen && !saving) setFormOpen(false);
+        if (isDeleteOpen && !deleting) setDeleteProduct(null);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const modal = formOpen ? formModalRef.current : deleteModalRef.current;
+      if (!modal) return;
+
+      const focusables = Array.from(
+        modal.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ).filter((element) => element.getClientRects().length > 0);
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        modal.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey) {
+        if (!modal.contains(active) || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!modal.contains(active) || active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [formOpen, deleteProduct, saving, deleting]);
+  }, [formOpen, isDeleteOpen, saving, deleting]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -590,7 +670,7 @@ function AdminProducts() {
                               </button>
                               <button
                                 className="admin-delete-button"
-                                onClick={() => setDeleteProduct(product)}
+                                onClick={() => openDelete(product)}
                                 aria-label={`Delete ${product.name}`}
                               >
                                 <Trash2 size={15} />
@@ -639,10 +719,12 @@ function AdminProducts() {
           }}
         >
           <section
+            ref={formModalRef}
             className="admin-product-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="product-form-title"
+            tabIndex={-1}
           >
             <button
               className="admin-modal-close"
@@ -839,10 +921,12 @@ function AdminProducts() {
           }}
         >
           <section
+            ref={deleteModalRef}
             className="admin-confirm-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-product-title"
+            tabIndex={-1}
           >
             <button
               className="admin-modal-close"

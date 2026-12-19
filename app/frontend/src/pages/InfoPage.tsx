@@ -162,7 +162,7 @@ export default function InfoPage() {
 
   if (!page) {
     return (
-      <main className="info-page">
+      <main id="main-content" className="info-page">
         <div className="info-hero">
           <span className="info-eyebrow">404 NOT FOUND</span>
           <h1>Page not found<span>.</span></h1>
@@ -173,7 +173,7 @@ export default function InfoPage() {
   }
 
   return (
-    <main className="info-page">
+    <main id="main-content" className="info-page">
       <div className="info-hero">
         <div className="info-icon">{page.icon}</div>
         <span className="info-eyebrow">NOVACART INFORMATION</span>

@@ -37,7 +37,7 @@ function OrderHistory() {
   };
 
   return (
-    <main className="orders-page">
+    <main id="main-content" className="orders-page">
       <div className="orders-heading">
         <div>
           <span className="orders-eyebrow">YOUR ACCOUNT</span>

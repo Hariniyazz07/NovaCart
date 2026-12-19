@@ -37,7 +37,7 @@ function Login() {
   };
 
   return (
-    <div className="auth-page">
+    <main id="main-content" className="auth-page">
       <div className="auth-card">
         <Link to="/" className="auth-logo">
           NOVACART<span>.</span>
@@ -109,7 +109,7 @@ function Login() {
           Educational demo — do not reuse real banking or sensitive passwords.
         </p>
       </div>
-    </div>
+    </main>
   );
 }
 
