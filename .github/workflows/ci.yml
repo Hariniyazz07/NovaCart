@@ -1,0 +1,160 @@
+name: NovaCart CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-lint:
+    name: Build, Lint & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/backend/package-lock.json
+            app/frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: app/backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: app/backend
+        env:
+          DATABASE_URL: mysql://ci_user:ci_dummy_password@127.0.0.1:3306/novacart_test_db
+        run: npx prisma generate
+
+      - name: Validate Prisma schema
+        working-directory: app/backend
+        env:
+          DATABASE_URL: mysql://ci_user:ci_dummy_password@127.0.0.1:3306/novacart_test_db
+        run: npx prisma validate
+
+      - name: Backend TypeScript build
+        working-directory: app/backend
+        run: npm run build
+
+      - name: Backend unit tests
+        working-directory: app/backend
+        run: npm run test:unit
+
+      - name: Frontend ESLint
+        working-directory: app/frontend
+        run: npm run lint
+
+      - name: Frontend production build
+        working-directory: app/frontend
+        run: npm run build
+
+  e2e-tests:
+    name: Playwright E2E (Isolated MySQL Test DB)
+    runs-on: ubuntu-latest
+    needs: build-and-lint
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_dummy_password
+          MYSQL_DATABASE: novacart_test_db
+          MYSQL_USER: novacart_test_user
+          MYSQL_PASSWORD: ci_test_dummy_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -pci_root_dummy_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: mysql://novacart_test_user:ci_test_dummy_password@127.0.0.1:3306/novacart_test_db
+      JWT_SECRET: ci-only-dummy-jwt-secret-minimum-32-characters
+      FRONTEND_URL: http://localhost:5173
+      RAZORPAY_WEBHOOK_SECRET: novacart-playwright-webhook-secret
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/backend/package-lock.json
+            app/frontend/package-lock.json
+
+      - name: Install root Playwright dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Install backend dependencies
+        working-directory: app/backend
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+
+      - name: Create isolated CI .env.test
+        working-directory: app/backend
+        run: |
+          cat <<'EOF' > .env.test
+          DATABASE_URL="mysql://novacart_test_user:ci_test_dummy_password@127.0.0.1:3306/novacart_test_db"
+          JWT_SECRET="ci-only-dummy-jwt-secret-minimum-32-characters"
+          FRONTEND_URL="http://localhost:5173"
+          RAZORPAY_WEBHOOK_SECRET="novacart-playwright-webhook-secret"
+          EOF
+
+      - name: Run test database safety guard
+        working-directory: app/backend
+        run: npm run test:guard
+
+      - name: Generate Prisma client
+        working-directory: app/backend
+        run: npx prisma generate
+
+      - name: Apply migrations to isolated novacart_test_db
+        working-directory: app/backend
+        run: npm run prisma:test:deploy
+
+      - name: Install Playwright Chromium
+        working-directory: app
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E regression suite
+        working-directory: app
+        run: npm test -- npx playwright test
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: app/test-results/
+          retention-days: 7

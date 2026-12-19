@@ -54,12 +54,12 @@ router.post('/register', registerLimiter, async (req, res) => {
       !email.trim() ||
       email.trim().length > 191 ||
       !EMAIL_PATTERN.test(email.trim()) ||
-      password.length < 6 ||
+      password.length < 8 ||
       password.length > 128
     ) {
       res.status(400).json({
         status: 'error',
-        message: 'Enter a name (2–100 chars), valid email, and password (6–128 chars).',
+        message: 'Enter a name (2–100 chars), valid email, and password (8–128 chars).',
       });
       return;
     }

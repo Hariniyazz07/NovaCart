@@ -7,7 +7,7 @@ import { useCart } from '../context/CartContext';
 import {
   createRazorpayOrder,
   getUserOrders,
-  getUserPaymentStatus,
+  syncUserPaymentStatus,
   verifyRazorpayPayment,
   type ApiOrder,
 } from '../services/api';
@@ -161,7 +161,7 @@ function Checkout() {
           ondismiss: async () => {
             if (completed) return;
             try {
-              const status = await getUserPaymentStatus(token, orderNumber);
+              const status = await syncUserPaymentStatus(token, orderNumber);
               if (status.paymentStatus === 'CAPTURED') {
                 const orders = await getUserOrders(token);
                 const paidOrder = orders.find((order) => order.id === orderNumber);

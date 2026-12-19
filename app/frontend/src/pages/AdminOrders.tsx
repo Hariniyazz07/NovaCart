@@ -210,7 +210,7 @@ function AdminOrders() {
   }, [token, requestedOrderId, clearDetailTrigger]);
 
   const openDetails = async (order: AdminOrder) => {
-    if (!token) return;
+    if (!token || detailOrder || detailLoading || statusOrder || statusLoading) return;
     captureDetailTrigger();
     setDetailLoading(true);
     setError('');
@@ -229,6 +229,7 @@ function AdminOrders() {
   };
 
   const openStatusDialog = (order: AdminOrder) => {
+    if (detailOrder || detailLoading || statusOrder || statusLoading) return;
     captureStatusTrigger();
     const next = allowedNextStatuses(order.status)[0];
     if (!next) {
@@ -246,7 +247,7 @@ function AdminOrders() {
 
   const handleStatusUpdate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!token || !statusOrder) return;
+    if (!token || !statusOrder || statusLoading) return;
 
     setStatusLoading(true);
     setStatusError('');
@@ -593,7 +594,13 @@ function AdminOrders() {
       </main>
 
       {detailLoading && (
-        <div className="admin-modal-backdrop">
+        <div
+          className="admin-modal-backdrop"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Loading order details"
+        >
           <div className="admin-loading admin-detail-loading">
             <div className="admin-loader" />
           </div>
@@ -614,6 +621,7 @@ function AdminOrders() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-detail-title"
+            aria-describedby="order-detail-subtitle"
             tabIndex={-1}
           >
             <button
@@ -623,7 +631,7 @@ function AdminOrders() {
             >
               <X size={18} />
             </button>
-            <span className="admin-modal-eyebrow">ORDER DETAILS</span>
+            <span id="order-detail-subtitle" className="admin-modal-eyebrow">ORDER DETAILS</span>
             <h2 id="order-detail-title">#{detailOrder.orderNumber}</h2>
             {isPaidCancelled(detailOrder) && (
               <div className="admin-cancel-warning" role="alert">
@@ -755,6 +763,8 @@ function AdminOrders() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-status-title"
+            aria-describedby="order-status-description"
+            aria-busy={statusLoading}
             tabIndex={-1}
           >
             <button
@@ -775,7 +785,7 @@ function AdminOrders() {
               <ShoppingCart size={20} />
             </div>
             <h2 id="order-status-title">Update order status?</h2>
-            <p>
+            <p id="order-status-description">
               Change <strong>#{statusOrder.orderNumber}</strong> from{' '}
               <strong>{statusOrder.status}</strong> to{' '}
               <strong>{nextStatus}</strong>.
@@ -791,6 +801,7 @@ function AdminOrders() {
                 New status
                 <select
                   value={nextStatus}
+                  disabled={statusLoading}
                   onChange={(event) =>
                     setNextStatus(event.target.value as OrderStatus)
                   }

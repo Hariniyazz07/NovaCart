@@ -12,15 +12,28 @@ import {
 } from '../middleware/rateLimiters';
 import { getPaymentCreationDiagnostics } from '../paymentErrorDiagnostics';
 import { getSafeErrorDiagnostics } from '../safeErrorDiagnostics';
+import { validateRazorpayConfig } from '../envValidation';
 import {
   isTransactionConflict,
   restoreOrderInventory,
   runWithConflictRetry,
 } from '../inventory';
+import {
+  isOrderNumberUniqueViolation,
+  runWithOrderNumberRetry,
+} from '../orderNumber';
 
 const router = Router();
 const PAYMENT_EXPIRY_MINUTES = 30;
+export const EXPIRED_PAYMENT_BATCH_SIZE = 50;
 let expiryCheckRunning = false;
+
+export interface ExpiredPaymentBatchResult {
+  skipped: boolean;
+  selected: number;
+  processed: number;
+  failed: number;
+}
 
 function isValidCheckoutSignature(
   razorpayOrderId: string,
@@ -46,18 +59,23 @@ const orderInclude = {
   },
 };
 
-function getRazorpay(): Razorpay {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-
-  if (!keyId || !keySecret) {
+function getValidatedRazorpayConfig() {
+  const config = validateRazorpayConfig();
+  if (!config.valid) {
+    throw new Error('RAZORPAY_TEST_MODE_REQUIRED');
+  }
+  if (!config.configured || !config.keyId || !config.keySecret) {
     throw new Error('RAZORPAY_CONFIGURATION_MISSING');
   }
+  return {
+    keyId: config.keyId,
+    keySecret: config.keySecret,
+    webhookSecret: config.webhookSecret,
+  };
+}
 
-  if (!keyId.startsWith('rzp_test_')) {
-    console.warn('Razorpay key does not start with rzp_test_. NovaCart is intended for Test Mode only.');
-  }
-
+function getRazorpay(): Razorpay {
+  const { keyId, keySecret } = getValidatedRazorpayConfig();
   return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
@@ -211,8 +229,8 @@ async function markPaymentState(
   status: Extract<PaymentStatus, 'AUTHORIZED' | 'FAILED'>,
   failureCode?: string | null,
   failureDescription?: string | null
-) {
-  await prisma.payment.updateMany({
+): Promise<number> {
+  const result = await prisma.payment.updateMany({
     where: {
       razorpayOrderId,
       status: { in: ['PENDING', 'FAILED', 'AUTHORIZED'] },
@@ -223,6 +241,7 @@ async function markPaymentState(
       failureDescription: failureDescription?.slice(0, 2000) ?? null,
     },
   });
+  return result.count;
 }
 
 async function syncCapturedPayment(
@@ -322,6 +341,8 @@ async function expireUserPayments(userId: number) {
       expiresAt: { lte: new Date() },
       order: { userId, status: 'PENDING' },
     },
+    orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+    take: EXPIRED_PAYMENT_BATCH_SIZE,
     select: { id: true },
   });
   for (const payment of expired) {
@@ -329,9 +350,19 @@ async function expireUserPayments(userId: number) {
   }
 }
 
-export async function processExpiredPayments() {
-  if (expiryCheckRunning) return;
+export async function processExpiredPayments(
+  batchSize = EXPIRED_PAYMENT_BATCH_SIZE
+): Promise<ExpiredPaymentBatchResult> {
+  if (expiryCheckRunning) {
+    return { skipped: true, selected: 0, processed: 0, failed: 0 };
+  }
+  const safeBatchSize = Number.isInteger(batchSize) && batchSize > 0
+    ? Math.min(batchSize, EXPIRED_PAYMENT_BATCH_SIZE)
+    : EXPIRED_PAYMENT_BATCH_SIZE;
   expiryCheckRunning = true;
+  let selected = 0;
+  let processed = 0;
+  let failed = 0;
   try {
     const expired = await prisma.payment.findMany({
       where: {
@@ -339,18 +370,24 @@ export async function processExpiredPayments() {
         expiresAt: { lte: new Date() },
         order: { status: 'PENDING' },
       },
+      orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+      take: safeBatchSize,
       select: { id: true },
     });
+    selected = expired.length;
     for (const payment of expired) {
       try {
         await expirePaymentIfUnpaid(payment.id);
+        processed += 1;
       } catch (error) {
+        failed += 1;
         console.error(
           `Expire Razorpay payment ${payment.id} failed:`,
           JSON.stringify(getSafeErrorDiagnostics(error))
         );
       }
     }
+    return { skipped: false, selected, processed, failed };
   } finally {
     expiryCheckRunning = false;
   }
@@ -373,7 +410,15 @@ async function releaseUncreatedPaymentOrder(orderId: number) {
 router.post('/webhook', paymentWebhookLimiter, async (req: Request, res: Response) => {
   const signature = req.header('x-razorpay-signature');
   const eventId = req.header('x-razorpay-event-id');
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  const razorpayConfig = validateRazorpayConfig();
+  const webhookSecret = razorpayConfig.webhookSecret;
+  if (!razorpayConfig.valid) {
+    res.status(503).json({
+      status: 'error',
+      message: 'Only Razorpay Test Mode credentials are permitted.',
+    });
+    return;
+  }
   if (
     !Buffer.isBuffer(req.body) ||
     !signature ||
@@ -460,8 +505,26 @@ router.post('/webhook', paymentWebhookLimiter, async (req: Request, res: Respons
         throw new Error('WEBHOOK_PAYMENT_AMOUNT_MISMATCH');
       }
       await recordCapturedPayment(razorpayOrderId, paymentEntity.id);
-    } else if (razorpayOrderId && paymentEntity && eventType === 'payment.failed') {
-      await markPaymentState(
+    } else if (eventType === 'payment.failed') {
+      if (!razorpayOrderId || !paymentEntity) {
+        throw new Error('INVALID_PAYMENT_FAILED_WEBHOOK');
+      }
+      const localPayment = await prisma.payment.findUnique({
+        where: { razorpayOrderId },
+        select: { id: true, status: true },
+      });
+      if (!localPayment) {
+        console.warn(
+          'Razorpay payment.failed arrived before local payment record was found:',
+          JSON.stringify({ eventType, hasLocalPayment: false })
+        );
+        res.status(503).json({
+          status: 'error',
+          message: 'Payment record is not yet available for reconciliation. Please retry.',
+        });
+        return;
+      }
+      const updatedCount = await markPaymentState(
         razorpayOrderId,
         'FAILED',
         typeof paymentEntity.error_code === 'string' ? paymentEntity.error_code : null,
@@ -469,11 +532,38 @@ router.post('/webhook', paymentWebhookLimiter, async (req: Request, res: Respons
           ? paymentEntity.error_description
           : null
       );
-    } else if (
-      razorpayOrderId &&
-      eventType === 'payment.authorized'
-    ) {
-      await markPaymentState(razorpayOrderId, 'AUTHORIZED');
+      if (updatedCount === 0) {
+        console.info(
+          'Ignored Razorpay payment.failed webhook for non-transitionable payment state:',
+          JSON.stringify({ eventType, currentStatus: localPayment.status })
+        );
+      }
+    } else if (eventType === 'payment.authorized') {
+      if (!razorpayOrderId) {
+        throw new Error('INVALID_PAYMENT_AUTHORIZED_WEBHOOK');
+      }
+      const localPayment = await prisma.payment.findUnique({
+        where: { razorpayOrderId },
+        select: { id: true, status: true },
+      });
+      if (!localPayment) {
+        console.warn(
+          'Razorpay payment.authorized arrived before local payment record was found:',
+          JSON.stringify({ eventType, hasLocalPayment: false })
+        );
+        res.status(503).json({
+          status: 'error',
+          message: 'Payment record is not yet available for reconciliation. Please retry.',
+        });
+        return;
+      }
+      const updatedCount = await markPaymentState(razorpayOrderId, 'AUTHORIZED');
+      if (updatedCount === 0) {
+        console.info(
+          'Ignored Razorpay payment.authorized webhook for non-transitionable payment state:',
+          JSON.stringify({ eventType, currentStatus: localPayment.status })
+        );
+      }
     }
   } catch (error) {
     console.error(
@@ -532,7 +622,11 @@ router.post('/order', paymentOrderLimiter, async (req: AuthRequest, res) => {
       return;
     }
 
-    const client = getRazorpay();
+    const razorpayConfig = getValidatedRazorpayConfig();
+    const client = new Razorpay({
+      key_id: razorpayConfig.keyId,
+      key_secret: razorpayConfig.keySecret,
+    });
     await expireUserPayments(userId);
 
     const activePayment = await prisma.payment.findFirst({
@@ -594,7 +688,7 @@ router.post('/order', paymentOrderLimiter, async (req: AuthRequest, res) => {
       res.json({
         status: 'success',
         data: {
-          keyId: process.env.RAZORPAY_KEY_ID?.trim(),
+          keyId: razorpayConfig.keyId,
           razorpayOrderId: activePayment.razorpayOrderId,
           orderNumber: activePayment.order.orderNumber,
           amount: Math.round(Number(activePayment.amount) * 100),
@@ -613,91 +707,91 @@ router.post('/order', paymentOrderLimiter, async (req: AuthRequest, res) => {
       return;
     }
 
-    const created = await runWithConflictRetry(() => prisma.$transaction(async (tx) => {
-      const lockedCart = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM Cart WHERE userId = ${userId} FOR UPDATE
-      `;
-      if (lockedCart.length === 0) throw new Error('CART_EMPTY');
+    const created = await runWithOrderNumberRetry((orderNumber) =>
+      runWithConflictRetry(() => prisma.$transaction(async (tx) => {
+        const lockedCart = await tx.$queryRaw<Array<{ id: number }>>`
+          SELECT id FROM Cart WHERE userId = ${userId} FOR UPDATE
+        `;
+        if (lockedCart.length === 0) throw new Error('CART_EMPTY');
 
-      const concurrentPayment = await tx.payment.findFirst({
-        where: {
-          status: { in: ['PENDING', 'FAILED', 'AUTHORIZED'] },
-          expiresAt: { gt: new Date() },
-          order: { userId, status: 'PENDING' },
-        },
-        select: { id: true },
-      });
-      if (concurrentPayment) throw new Error('ACTIVE_PAYMENT_EXISTS');
-
-      const cart = await tx.cart.findUnique({
-        where: { userId },
-        include: { items: { include: { product: true } } },
-      });
-      if (!cart?.items.length) throw new Error('CART_EMPTY');
-
-      // Sort deterministically by productId so concurrent multi-item checkouts acquire locks in the same order.
-      const orderedItems = [...cart.items].sort((a, b) => a.productId - b.productId);
-
-      let subtotal = 0;
-      for (const item of orderedItems) {
-        if (item.quantity > item.product.stock) {
-          throw new Error(`INSUFFICIENT_STOCK:${item.product.name}`);
-        }
-        subtotal += Number(item.product.price) * item.quantity;
-      }
-      subtotal = Number(subtotal.toFixed(2));
-      const deliveryFee = subtotal >= 4999 ? 0 : 99;
-      const total = Number((subtotal + deliveryFee).toFixed(2));
-      const amount = Math.round(total * 100);
-      if (!Number.isSafeInteger(amount) || amount <= 0) {
-        throw new Error('INVALID_ORDER_AMOUNT');
-      }
-
-      for (const item of orderedItems) {
-        const changed = await tx.product.updateMany({
-          where: { id: item.productId, stock: { gte: item.quantity } },
-          data: { stock: { decrement: item.quantity } },
-        });
-        if (changed.count !== 1) {
-          throw new Error(`INSUFFICIENT_STOCK:${item.product.name}`);
-        }
-      }
-
-      const orderNumber =
-        `NC-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-      const expiresAt = new Date(Date.now() + PAYMENT_EXPIRY_MINUTES * 60_000);
-      const order = await tx.order.create({
-        data: {
-          orderNumber,
-          userId,
-          subtotal,
-          deliveryFee,
-          total,
-          status: 'PENDING',
-          stockDeducted: true,
-          customerName: details.name,
-          email: details.email,
-          phone: details.phone,
-          address: details.address,
-          city: details.city,
-          state: details.state,
-          pincode: details.pincode,
-          items: {
-            create: orderedItems.map((item) => ({
-              productId: item.productId,
-              productName: item.product.name,
-              quantity: item.quantity,
-              price: item.product.price,
-            })),
+        const concurrentPayment = await tx.payment.findFirst({
+          where: {
+            status: { in: ['PENDING', 'FAILED', 'AUTHORIZED'] },
+            expiresAt: { gt: new Date() },
+            order: { userId, status: 'PENDING' },
           },
-        },
-        include: { items: true },
-      });
-      const payment = await tx.payment.create({
-        data: { orderId: order.id, amount: total, expiresAt },
-      });
-      return { order, payment, amount };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }));
+          select: { id: true },
+        });
+        if (concurrentPayment) throw new Error('ACTIVE_PAYMENT_EXISTS');
+
+        const cart = await tx.cart.findUnique({
+          where: { userId },
+          include: { items: { include: { product: true } } },
+        });
+        if (!cart?.items.length) throw new Error('CART_EMPTY');
+
+        // Sort deterministically by productId so concurrent multi-item checkouts acquire locks in the same order.
+        const orderedItems = [...cart.items].sort((a, b) => a.productId - b.productId);
+
+        let subtotal = 0;
+        for (const item of orderedItems) {
+          if (item.quantity > item.product.stock) {
+            throw new Error(`INSUFFICIENT_STOCK:${item.product.name}`);
+          }
+          subtotal += Number(item.product.price) * item.quantity;
+        }
+        subtotal = Number(subtotal.toFixed(2));
+        const deliveryFee = subtotal >= 4999 ? 0 : 99;
+        const total = Number((subtotal + deliveryFee).toFixed(2));
+        const amount = Math.round(total * 100);
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+          throw new Error('INVALID_ORDER_AMOUNT');
+        }
+
+        for (const item of orderedItems) {
+          const changed = await tx.product.updateMany({
+            where: { id: item.productId, stock: { gte: item.quantity } },
+            data: { stock: { decrement: item.quantity } },
+          });
+          if (changed.count !== 1) {
+            throw new Error(`INSUFFICIENT_STOCK:${item.product.name}`);
+          }
+        }
+
+        const expiresAt = new Date(Date.now() + PAYMENT_EXPIRY_MINUTES * 60_000);
+        const order = await tx.order.create({
+          data: {
+            orderNumber,
+            userId,
+            subtotal,
+            deliveryFee,
+            total,
+            status: 'PENDING',
+            stockDeducted: true,
+            customerName: details.name,
+            email: details.email,
+            phone: details.phone,
+            address: details.address,
+            city: details.city,
+            state: details.state,
+            pincode: details.pincode,
+            items: {
+              create: orderedItems.map((item) => ({
+                productId: item.productId,
+                productName: item.product.name,
+                quantity: item.quantity,
+                price: item.product.price,
+              })),
+            },
+          },
+          include: { items: true },
+        });
+        const payment = await tx.payment.create({
+          data: { orderId: order.id, amount: total, expiresAt },
+        });
+        return { order, payment, amount };
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }))
+    );
 
     let remoteOrder;
     try {
@@ -730,7 +824,7 @@ router.post('/order', paymentOrderLimiter, async (req: AuthRequest, res) => {
     res.status(201).json({
       status: 'success',
       data: {
-        keyId: process.env.RAZORPAY_KEY_ID?.trim(),
+        keyId: razorpayConfig.keyId,
         razorpayOrderId: payment.razorpayOrderId,
         orderNumber: created.order.orderNumber,
         amount: created.amount,
@@ -765,10 +859,24 @@ router.post('/order', paymentOrderLimiter, async (req: AuthRequest, res) => {
       });
       return;
     }
+    if (isOrderNumberUniqueViolation(error)) {
+      res.status(409).json({
+        status: 'error',
+        message: 'Could not allocate a unique order number. Please retry checkout.',
+      });
+      return;
+    }
     if (isTransactionConflict(error)) {
       res.status(409).json({
         status: 'error',
         message: 'Inventory was updated concurrently. Please retry checkout.',
+      });
+      return;
+    }
+    if (error instanceof Error && error.message === 'RAZORPAY_TEST_MODE_REQUIRED') {
+      res.status(503).json({
+        status: 'error',
+        message: 'Only Razorpay Test Mode credentials are permitted.',
       });
       return;
     }
@@ -810,8 +918,8 @@ router.post('/verify', paymentVerifyLimiter, async (req: AuthRequest, res) => {
       return;
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-    const validSignature = keySecret && isValidCheckoutSignature(
+    const { keyId, keySecret } = getValidatedRazorpayConfig();
+    const validSignature = isValidCheckoutSignature(
       razorpayOrderId,
       razorpayPaymentId,
       signature,
@@ -822,7 +930,10 @@ router.post('/verify', paymentVerifyLimiter, async (req: AuthRequest, res) => {
       return;
     }
 
-    const client = getRazorpay();
+    const client = new Razorpay({
+      key_id: keyId,
+      key_secret: keySecret,
+    });
     const providerPayment = await client.payments.fetch(razorpayPaymentId);
     if (
       providerPayment.order_id !== razorpayOrderId ||
@@ -865,6 +976,13 @@ router.post('/verify', paymentVerifyLimiter, async (req: AuthRequest, res) => {
       });
       return;
     }
+    if (error instanceof Error && error.message === 'RAZORPAY_TEST_MODE_REQUIRED') {
+      res.status(503).json({
+        status: 'error',
+        message: 'Only Razorpay Test Mode credentials are permitted.',
+      });
+      return;
+    }
     if (error instanceof Error && error.message === 'RAZORPAY_CONFIGURATION_MISSING') {
       res.status(503).json({ status: 'error', message: 'Razorpay is not configured.' });
       return;
@@ -880,7 +998,55 @@ router.post('/verify', paymentVerifyLimiter, async (req: AuthRequest, res) => {
   }
 });
 
+function formatPaymentStatusResponse(order: {
+  orderNumber: string;
+  status: string;
+  payment: {
+    status: string;
+    razorpayOrderId: string | null;
+    razorpayPaymentId: string | null;
+    failureDescription: string | null;
+  } | null;
+}) {
+  return {
+    orderNumber: order.orderNumber,
+    orderStatus: order.status,
+    paymentStatus: order.payment?.status ?? null,
+    paymentProvider: order.payment?.razorpayOrderId ? 'RAZORPAY' : null,
+    paymentId: order.payment?.razorpayPaymentId ?? null,
+    failureDescription: order.payment?.failureDescription ?? null,
+  };
+}
+
+// Read-only payment status lookup — performs no external API calls or database writes.
 router.get('/:orderNumber/status', paymentStatusLimiter, async (req: AuthRequest, res) => {
+  try {
+    const orderNumber = Array.isArray(req.params.orderNumber)
+      ? req.params.orderNumber[0]
+      : req.params.orderNumber;
+    const order = await prisma.order.findFirst({
+      where: { orderNumber, userId: req.userId },
+      include: { payment: true },
+    });
+    if (!order) {
+      res.status(404).json({ status: 'error', message: 'Order not found.' });
+      return;
+    }
+    res.json({
+      status: 'success',
+      data: formatPaymentStatusResponse(order),
+    });
+  } catch (error) {
+    console.error(
+      'Fetch payment status error:',
+      JSON.stringify(getSafeErrorDiagnostics(error))
+    );
+    res.status(500).json({ status: 'error', message: 'Unable to fetch payment status.' });
+  }
+});
+
+// Explicit reconciliation endpoint — checks Razorpay when pending and expires overdue payments.
+router.post('/:orderNumber/sync', paymentStatusLimiter, async (req: AuthRequest, res) => {
   try {
     const orderNumber = Array.isArray(req.params.orderNumber)
       ? req.params.orderNumber[0]
@@ -907,20 +1073,20 @@ router.get('/:orderNumber/status', paymentStatusLimiter, async (req: AuthRequest
     });
     res.json({
       status: 'success',
-      data: {
-        orderNumber: order.orderNumber,
-        orderStatus: refreshed?.status ?? order.status,
-        paymentStatus: refreshed?.payment?.status ?? null,
-        paymentProvider: refreshed?.payment?.razorpayOrderId ? 'RAZORPAY' : null,
-        paymentId: refreshed?.payment?.razorpayPaymentId ?? null,
-        failureDescription: refreshed?.payment?.failureDescription ?? null,
-      },
+      data: formatPaymentStatusResponse(refreshed ?? order),
     });
   } catch (error) {
     if (isTransactionConflict(error)) {
       res.status(409).json({
         status: 'error',
         message: 'Payment state was updated concurrently. Please refresh and try again.',
+      });
+      return;
+    }
+    if (error instanceof Error && error.message === 'RAZORPAY_TEST_MODE_REQUIRED') {
+      res.status(503).json({
+        status: 'error',
+        message: 'Only Razorpay Test Mode credentials are permitted.',
       });
       return;
     }
@@ -932,10 +1098,10 @@ router.get('/:orderNumber/status', paymentStatusLimiter, async (req: AuthRequest
       return;
     }
     console.error(
-      'Fetch payment status error:',
+      'Sync payment status error:',
       JSON.stringify(getSafeErrorDiagnostics(error))
     );
-    res.status(500).json({ status: 'error', message: 'Unable to fetch payment status.' });
+    res.status(500).json({ status: 'error', message: 'Unable to sync payment status.' });
   }
 });
 

@@ -162,6 +162,7 @@ function AdminProducts() {
   );
 
   const openCreate = () => {
+    if (formOpen || isDeleteOpen || saving || deleting) return;
     captureFormTrigger();
     setEditingProduct(null);
     setForm(emptyForm);
@@ -170,6 +171,7 @@ function AdminProducts() {
   };
 
   const openEdit = (product: AdminProduct) => {
+    if (formOpen || isDeleteOpen || saving || deleting) return;
     captureFormTrigger();
     setEditingProduct(product);
     setForm({
@@ -189,13 +191,14 @@ function AdminProducts() {
   };
 
   const openDelete = (product: AdminProduct) => {
+    if (formOpen || isDeleteOpen || saving || deleting) return;
     captureDeleteTrigger();
     setDeleteProduct(product);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!token) return;
+    if (!token || saving) return;
 
     if (
       form.originalPrice !== null &&
@@ -233,7 +236,7 @@ function AdminProducts() {
   };
 
   const handleDelete = async () => {
-    if (!token || !deleteProduct) return;
+    if (!token || !deleteProduct || deleting) return;
     setDeleting(true);
     setFormError('');
 
@@ -662,12 +665,17 @@ function AdminProducts() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="product-form-title"
+            aria-describedby="product-form-description"
+            aria-busy={saving}
             tabIndex={-1}
           >
             <button
               className="admin-modal-close"
               aria-label="Close product form"
-              onClick={() => setFormOpen(false)}
+              onClick={() => {
+                if (!saving) setFormOpen(false);
+              }}
+              disabled={saving}
             >
               <X size={18} />
             </button>
@@ -678,6 +686,9 @@ function AdminProducts() {
             <h2 id="product-form-title">
               {editingProduct ? 'Update product' : 'Create product'}
             </h2>
+            <p id="product-form-description" className="admin-modal-description">
+              Original price, when supplied, must be greater than the selling price.
+            </p>
 
             <form className="admin-product-form" onSubmit={handleSubmit}>
               <div className="admin-form-grid">
@@ -829,7 +840,10 @@ function AdminProducts() {
                 <button
                   type="button"
                   className="admin-cancel-button"
-                  onClick={() => setFormOpen(false)}
+                  onClick={() => {
+                    if (!saving) setFormOpen(false);
+                  }}
+                  disabled={saving}
                 >
                   Cancel
                 </button>
@@ -864,12 +878,17 @@ function AdminProducts() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-product-title"
+            aria-describedby="delete-product-description"
+            aria-busy={deleting}
             tabIndex={-1}
           >
             <button
               className="admin-modal-close"
               aria-label="Close delete confirmation"
-              onClick={() => setDeleteProduct(null)}
+              onClick={() => {
+                if (!deleting) setDeleteProduct(null);
+              }}
+              disabled={deleting}
             >
               <X size={18} />
             </button>
@@ -877,11 +896,11 @@ function AdminProducts() {
               <Trash2 size={20} />
             </div>
             <h2 id="delete-product-title">Delete product?</h2>
-            <p>
+            <p id="delete-product-description">
               <strong>{deleteProduct.name}</strong> will be removed from the
               database if it has no order history.
             </p>
-            {deleting && <p>Checking relationships...</p>}
+            {deleting && <p role="status" aria-live="polite">Checking relationships...</p>}
             <div className="admin-confirm-actions">
               <button
                 className="admin-cancel-button"

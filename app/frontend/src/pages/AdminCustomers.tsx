@@ -161,7 +161,7 @@ function AdminCustomers() {
   });
 
   const openCustomer = async (customer: AdminCustomer) => {
-    if (!token) return;
+    if (!token || selectedCustomer || detailLoading) return;
     captureCustomerTrigger();
     setDetailLoading(true);
     setError('');
@@ -513,7 +513,13 @@ function AdminCustomers() {
       </main>
 
       {detailLoading && (
-        <div className="admin-modal-backdrop">
+        <div
+          className="admin-modal-backdrop"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          aria-label="Loading customer profile"
+        >
           <div className="admin-loading admin-detail-loading">
             <div className="admin-loader" />
           </div>
@@ -534,6 +540,7 @@ function AdminCustomers() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-detail-title"
+            aria-describedby="customer-detail-subtitle"
             tabIndex={-1}
           >
             <button
@@ -545,7 +552,7 @@ function AdminCustomers() {
             </button>
             <span className="admin-modal-eyebrow">CUSTOMER PROFILE</span>
             <h2 id="customer-detail-title">{selectedCustomer.name}</h2>
-            <p className="admin-customer-modal-email">
+            <p id="customer-detail-subtitle" className="admin-customer-modal-email">
               {selectedCustomer.email} · {selectedCustomer.role}
             </p>
 

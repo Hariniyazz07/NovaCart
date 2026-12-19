@@ -913,6 +913,19 @@ export async function getUserPaymentStatus(
   return result.data;
 }
 
+export async function syncUserPaymentStatus(
+  token: string,
+  orderNumber: string
+): Promise<UserPaymentStatus> {
+  const result = await paymentRequest<UserPaymentStatus>(
+    token,
+    `/${encodeURIComponent(orderNumber)}/sync`,
+    { method: 'POST' }
+  );
+  if (!result.data) throw new Error('Unable to sync payment status.');
+  return result.data;
+}
+
 export async function getUserOrders(
   token: string
 ): Promise<ApiOrder[]> {

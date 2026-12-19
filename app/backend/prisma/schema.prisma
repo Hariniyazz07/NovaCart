@@ -40,6 +40,8 @@ model User {
 
   cart   Cart?
   orders Order[]
+
+  @@index([role, createdAt])
 }
 
 model Product {
@@ -57,6 +59,10 @@ model Product {
 
   cartItems  CartItem[]
   orderItems OrderItem[]
+
+  @@index([category, price])
+  @@index([stock])
+  @@index([createdAt])
 }
 
 model Cart {
@@ -103,6 +109,10 @@ model Order {
   user  User        @relation(fields: [userId], references: [id])
   items OrderItem[]
   payment Payment?
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
 }
 
 model Payment {

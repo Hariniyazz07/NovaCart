@@ -295,8 +295,9 @@ cd app/frontend && npm run dev
 ## Build, Lint & Automated Testing
 
 ```bash
-# Backend build & test DB safety check (from app/backend)
+# Backend build, unit tests & test DB safety check (from app/backend)
 npm run build
+npm run test:unit
 npm run test:guard
 npm run prisma:test:deploy   # applies migrations ONLY to novacart_test_db
 
@@ -308,6 +309,15 @@ npm run build
 npx playwright install chromium
 npm test -- npx playwright test
 ```
+
+### Continuous Integration (GitHub Actions)
+
+The repository includes [`.github/workflows/ci.yml`](.github/workflows/ci.yml), which runs on every pull request and push to `main`:
+
+1. **`build-and-lint`:** Uses Node.js 22 LTS and `npm ci` to generate and validate the Prisma schema, compile the backend (`tsc`), run backend unit tests (`node --test` via `tsx`), run frontend ESLint, and build the frontend production bundle.
+2. **`e2e-tests`:** Provisions an ephemeral `mysql:8.0` service database named `novacart_test_db` with throwaway CI credentials (never production TiDB or real Razorpay keys), runs `test:guard`, deploys Prisma migrations, installs Playwright Chromium, and executes the full E2E regression suite.
+
+Backend ESLint is intentionally not added yet because the backend package does not currently depend on ESLint; strict `tsc` compilation runs in CI instead.
 
 ---
 
@@ -323,11 +333,11 @@ Add captured screenshots of your deployment here when presenting your portfolio:
 
 ## Security Practices
 
-- `bcryptjs` password hashing (12 salt rounds); password hashes never returned in responses
-- `HS256`-pinned JWT verification with automatic frontend `401` session expiration logout
+- `bcryptjs` password hashing (12 salt rounds; minimum `8` chars for customer accounts, `12+` chars for admin bootstrap); password hashes never returned in responses
+- `HS256`-pinned JWT verification (7-day expiry) with automatic frontend `401` session expiration logout
 - Database-verified `ADMIN` role enforcement on all `/api/admin/*` routes
-- Startup environment variable validation (`loadEnvironment.ts`)
-- Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`) and `x-powered-by` disabled
+- Startup environment variable validation (`loadEnvironment.ts`, `envValidation.ts`): enforces `JWT_SECRET >= 32` characters in production and fails closed if any non-`rzp_test_` Razorpay key is configured
+- Security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Permissions-Policy`, `Strict-Transport-Security: max-age=31536000` without `includeSubDomains`/`preload`, and `Content-Security-Policy-Report-Only` on Vercel) and `x-powered-by` disabled
 - Request size limits (`100kb` JSON, `256kb` raw webhook) and clean JSON error/404 responses
 - Constant-time HMAC-SHA256 payment verification, webhook signature validation, and duplicate webhook event protection
 - Safe diagnostic redaction (`safeErrorDiagnostics.ts`, `paymentErrorDiagnostics.ts`)

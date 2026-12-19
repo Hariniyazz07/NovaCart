@@ -374,8 +374,15 @@
 }
 
 .admin-product-modal h2 {
-  margin: 7px 0 20px;
+  margin: 7px 0 8px;
   font-size: 22px;
+}
+
+.admin-modal-description {
+  margin: 0 0 18px;
+  color: #9999a8;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .admin-product-form {

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "create-admin": "tsx src/scripts/createAdmin.ts",
+    "test:unit": "tsx --test tests/unit/*.test.ts",
     "test:guard": "node scripts/testDatabaseSafety.cjs",
     "prisma:test:deploy": "prisma migrate deploy --config prisma.test.config.ts"
   },

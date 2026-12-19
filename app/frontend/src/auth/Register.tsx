@@ -33,8 +33,8 @@ function Register() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must contain at least 6 characters.');
+    if (password.length < 8) {
+      setError('Password must contain at least 8 characters.');
       return;
     }
 
@@ -103,9 +103,9 @@ function Register() {
             <input
               id="register-password"
               type={showPassword ? 'text' : 'password'}
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               autoComplete="new-password"
-              minLength={6}
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

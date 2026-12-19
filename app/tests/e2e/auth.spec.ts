@@ -16,6 +16,8 @@ const prisma = new PrismaClient();
 
 const testEmail =
   `qa-auth-${Date.now()}@example.invalid`;
+const eightCharEmail =
+  `qa-auth-8ch-${Date.now()}@example.invalid`;
 
 const testPassword = 'NovaCart@Test123';
 
@@ -41,7 +43,7 @@ test.describe.serial('NovaCart authentication security', () => {
   test.afterAll(async () => {
     try {
       await prisma.user.deleteMany({
-        where: { email: testEmail },
+        where: { email: { in: [testEmail, eightCharEmail] } },
       });
     } finally {
       await prisma.$disconnect();
@@ -56,16 +58,33 @@ test.describe.serial('NovaCart authentication security', () => {
     expect(response.status()).toBe(400);
   });
 
-  test('2. Rejects passwords shorter than six characters', async ({ request }) => {
+  test('2. Rejects passwords shorter than eight characters (including 7 chars)', async ({ request }) => {
     const response = await request.post(`${API}/auth/register`, {
       data: {
         name: 'QA Customer',
         email: testEmail,
-        password: '12345',
+        password: '1234567',
       },
     });
 
     expect(response.status()).toBe(400);
+    const body = await response.json();
+    expect(body.message).toMatch(/8/);
+  });
+
+  test('2b. Accepts an eight-character customer password', async ({ request }) => {
+    const response = await request.post(`${API}/auth/register`, {
+      data: {
+        name: 'QA Eight Char',
+        email: eightCharEmail,
+        password: 'Abcd1234',
+      },
+    });
+
+    expect(response.status()).toBe(201);
+    const body = await response.json();
+    expect(body.user.role).toBe('CUSTOMER');
+    expect(body.user).not.toHaveProperty('passwordHash');
   });
 
   test('3. Registers a customer and prevents ADMIN role injection', async ({ request }) => {
