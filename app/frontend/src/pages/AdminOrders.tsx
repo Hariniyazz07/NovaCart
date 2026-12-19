@@ -18,6 +18,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 import {
   getAdminOrder,
   getAdminOrders,
@@ -150,12 +151,33 @@ function AdminOrders() {
     return () => window.clearTimeout(timeout);
   }, [success]);
 
+  const {
+    modalRef: detailModalRef,
+    captureTrigger: captureDetailTrigger,
+    clearTrigger: clearDetailTrigger,
+  } = useAccessibleModal({
+    isOpen: detailOrder !== null,
+    onClose: () => setDetailOrder(null),
+    initialFocusSelector: '.admin-modal-close:not([disabled])',
+  });
+
+  const {
+    modalRef: statusModalRef,
+    captureTrigger: captureStatusTrigger,
+  } = useAccessibleModal({
+    isOpen: statusOrder !== null,
+    onClose: () => setStatusOrder(null),
+    canClose: !statusLoading,
+    initialFocusSelector: '.admin-cancel-button:not([disabled])',
+  });
+
   useEffect(() => {
     if (!token || !requestedOrderId) return;
     const orderId = Number(requestedOrderId);
     if (!Number.isInteger(orderId) || orderId <= 0) return;
 
     let cancelled = false;
+    clearDetailTrigger();
     getAdminOrder(token, orderId)
       .then((order) => {
         if (!cancelled) setDetailOrder(order);
@@ -173,15 +195,17 @@ function AdminOrders() {
     return () => {
       cancelled = true;
     };
-  }, [token, requestedOrderId]);
+  }, [token, requestedOrderId, clearDetailTrigger]);
 
   const openDetails = async (order: AdminOrder) => {
     if (!token) return;
+    captureDetailTrigger();
     setDetailLoading(true);
     setError('');
     try {
       setDetailOrder(await getAdminOrder(token, order.id));
     } catch (reason) {
+      clearDetailTrigger();
       setError(
         reason instanceof Error
           ? reason.message
@@ -193,6 +217,7 @@ function AdminOrders() {
   };
 
   const openStatusDialog = (order: AdminOrder) => {
+    captureStatusTrigger();
     const next = allowedNextStatuses(order.status)[0];
     if (!next) {
       setError(
@@ -232,18 +257,6 @@ function AdminOrders() {
       setStatusLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (!detailOrder && !statusOrder) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setDetailOrder(null);
-        if (!statusLoading) setStatusOrder(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [detailOrder, statusOrder, statusLoading]);
 
   const handleLogout = () => {
     logout();
@@ -575,10 +588,12 @@ function AdminOrders() {
           }}
         >
           <section
+            ref={detailModalRef}
             className="admin-order-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-detail-title"
+            tabIndex={-1}
           >
             <button
               className="admin-modal-close"
@@ -709,15 +724,20 @@ function AdminOrders() {
           }}
         >
           <section
+            ref={statusModalRef}
             className="admin-confirm-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-status-title"
+            tabIndex={-1}
           >
             <button
               className="admin-modal-close"
               aria-label="Close status confirmation"
-              onClick={() => setStatusOrder(null)}
+              onClick={() => {
+                if (!statusLoading) setStatusOrder(null);
+              }}
+              disabled={statusLoading}
             >
               <X size={18} />
             </button>

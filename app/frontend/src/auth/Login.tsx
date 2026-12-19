@@ -4,15 +4,29 @@ import { Eye, EyeOff, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import './Auth.css';
 
+function getSafeRedirectTarget(rawFrom: unknown): string {
+  if (typeof rawFrom !== 'string') return '/';
+  const candidate = rawFrom.trim();
+  if (!candidate.startsWith('/')) return '/';
+  if (candidate.startsWith('//') || candidate.startsWith('/\\')) return '/';
+  if (/[\r\n]/.test(candidate)) return '/';
+
+  try {
+    const parsed = new URL(candidate, window.location.origin);
+    if (parsed.origin !== window.location.origin) return '/';
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '/';
+  }
+}
+
 function Login() {
   const { login, sessionExpired, clearSessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTarget =
-    typeof (location.state as { from?: unknown } | null)?.from === 'string' &&
-    (location.state as { from: string }).from.startsWith('/')
-      ? (location.state as { from: string }).from
-      : '/';
+  const redirectTarget = getSafeRedirectTarget(
+    (location.state as { from?: unknown } | null)?.from
+  );
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

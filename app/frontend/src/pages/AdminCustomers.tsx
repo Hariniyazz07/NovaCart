@@ -18,6 +18,7 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useAccessibleModal } from '../hooks/useAccessibleModal';
 import {
   getAdminCustomer,
   getAdminCustomers,
@@ -149,13 +150,25 @@ function AdminCustomers() {
     reloadKey,
   ]);
 
+  const {
+    modalRef: customerModalRef,
+    captureTrigger: captureCustomerTrigger,
+    clearTrigger: clearCustomerTrigger,
+  } = useAccessibleModal({
+    isOpen: selectedCustomer !== null,
+    onClose: () => setSelectedCustomer(null),
+    initialFocusSelector: '.admin-modal-close:not([disabled])',
+  });
+
   const openCustomer = async (customer: AdminCustomer) => {
     if (!token) return;
+    captureCustomerTrigger();
     setDetailLoading(true);
     setError('');
     try {
       setSelectedCustomer(await getAdminCustomer(token, customer.id));
     } catch (reason) {
+      clearCustomerTrigger();
       setError(
         reason instanceof Error
           ? reason.message
@@ -165,15 +178,6 @@ function AdminCustomers() {
       setDetailLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (!selectedCustomer) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedCustomer(null);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedCustomer]);
 
   const handleLogout = () => {
     logout();
@@ -525,10 +529,12 @@ function AdminCustomers() {
           }}
         >
           <section
+            ref={customerModalRef}
             className="admin-customer-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="customer-detail-title"
+            tabIndex={-1}
           >
             <button
               className="admin-modal-close"
