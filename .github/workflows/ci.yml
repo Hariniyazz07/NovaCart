@@ -93,6 +93,8 @@ jobs:
       DATABASE_URL: mysql://novacart_test_user:ci_test_dummy_password@127.0.0.1:3306/novacart_test_db
       JWT_SECRET: ci-only-dummy-jwt-secret-minimum-32-characters
       FRONTEND_URL: http://localhost:5173
+      RAZORPAY_KEY_ID: rzp_test_ci_dummy_key_id
+      RAZORPAY_KEY_SECRET: ci-only-dummy-razorpay-secret
       RAZORPAY_WEBHOOK_SECRET: novacart-playwright-webhook-secret
 
     steps:
@@ -128,6 +130,8 @@ jobs:
           DATABASE_URL="mysql://novacart_test_user:ci_test_dummy_password@127.0.0.1:3306/novacart_test_db"
           JWT_SECRET="ci-only-dummy-jwt-secret-minimum-32-characters"
           FRONTEND_URL="http://localhost:5173"
+          RAZORPAY_KEY_ID="rzp_test_ci_dummy_key_id"
+          RAZORPAY_KEY_SECRET="ci-only-dummy-razorpay-secret"
           RAZORPAY_WEBHOOK_SECRET="novacart-playwright-webhook-secret"
           EOF
 
